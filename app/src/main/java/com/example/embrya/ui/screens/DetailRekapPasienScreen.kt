@@ -3,7 +3,6 @@ package com.example.embrya.ui.screens
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,16 +21,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +48,7 @@ import com.example.embrya.model.PatientRecord
 import com.example.embrya.model.RiskLevel
 import com.example.embrya.ui.components.EmbryaCard
 import com.example.embrya.ui.components.EmbryaTopBar
+import com.example.embrya.ui.components.InfoDialog
 import com.example.embrya.ui.components.PrimaryButton
 import com.example.embrya.ui.components.RiskBadge
 import com.example.embrya.ui.theme.EmbryaTheme
@@ -73,16 +69,11 @@ fun DetailRekapPasienScreen(
     val scrollState = rememberScrollState()
 
     if (selectedPhotoZoom != null) {
-        AlertDialog(
-            onDismissRequest = { selectedPhotoZoom = null },
-            title = {
-                Text(
-                    text = selectedPhotoZoom!!,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-            },
-            text = {
+        InfoDialog(
+            title = selectedPhotoZoom!!,
+            onDismiss = { selectedPhotoZoom = null },
+            icon = Icons.Default.Image,
+            content = {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -94,7 +85,7 @@ fun DetailRekapPasienScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             imageVector = Icons.Default.Image,
-                            contentDescription = "Pratinjau Foto",
+                            contentDescription = "Pratinjau Foto Lampiran Medis",
                             tint = TealPrimary,
                             modifier = Modifier.size(56.dp)
                         )
@@ -106,11 +97,6 @@ fun DetailRekapPasienScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { selectedPhotoZoom = null }) {
-                    Text("Tutup", fontWeight = FontWeight.Bold, color = TealPrimary)
                 }
             }
         )

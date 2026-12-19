@@ -2,6 +2,7 @@ package com.example.embrya.ui.screens
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -63,6 +64,7 @@ import com.example.embrya.ui.components.RiskBadge
 import com.example.embrya.ui.components.SecondaryButton
 import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.TealPrimary
+import com.example.embrya.util.PhotoUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -160,12 +162,7 @@ fun KontrolRutinScreen(
             currentPhotoUriString = uriStr
             photoFlowState = PhotoFlowState.PRATINJAU
         } else {
-            // Bersihkan file cache jika batal/gagal
-            uriStr?.let {
-                try {
-                    context.contentResolver.delete(Uri.parse(it), null, null)
-                } catch (_: Exception) {}
-            }
+            PhotoUtils.deleteIfAppCacheFile(context, uriStr)
         }
         tempCameraUriString = null
     }
@@ -196,7 +193,13 @@ fun KontrolRutinScreen(
                             )
                             tempCameraUriString = uri.toString()
                             cameraLauncher.launch(uri)
-                        } catch (_: Exception) {}
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "Kamera tidak dapat dibuka.", Toast.LENGTH_SHORT).show()
+                            tempCameraUriString?.let {
+                                PhotoUtils.deleteIfAppCacheFile(context, it)
+                            }
+                            tempCameraUriString = null
+                        }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                 ) {
@@ -226,12 +229,8 @@ fun KontrolRutinScreen(
             title = "Kontrol Disimpan",
             onDismiss = {
                 showSavedDialog = false
-                // Bersihkan file cache setelah simpan selesai
-                currentPhotoUriString?.let {
-                    try {
-                        context.contentResolver.delete(Uri.parse(it), null, null)
-                    } catch (_: Exception) {}
-                }
+                // Hapus hanya jika file cache aplikasi
+                PhotoUtils.deleteIfAppCacheFile(context, currentPhotoUriString)
                 currentPhotoUriString = null
                 photoFlowState = PhotoFlowState.AWAL
             },
@@ -436,11 +435,7 @@ fun KontrolRutinScreen(
                                 SecondaryButton(
                                     text = "Ulangi",
                                     onClick = {
-                                        currentPhotoUriString?.let {
-                                            try {
-                                                context.contentResolver.delete(Uri.parse(it), null, null)
-                                            } catch (_: Exception) {}
-                                        }
+                                        PhotoUtils.deleteIfAppCacheFile(context, currentPhotoUriString)
                                         currentPhotoUriString = null
                                         photoFlowState = PhotoFlowState.AWAL
                                     },

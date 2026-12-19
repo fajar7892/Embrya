@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Medication
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -36,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -44,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.example.embrya.model.RiskLevel
 import com.example.embrya.ui.components.EmbryaCard
 import com.example.embrya.ui.components.EmbryaTopBar
+import com.example.embrya.ui.components.InfoDialog
 import com.example.embrya.ui.components.PrimaryButton
 import com.example.embrya.ui.components.RiskBadge
 import com.example.embrya.ui.components.SecondaryButton
@@ -66,24 +65,12 @@ fun BerandaIbuHamilScreen(
     val scrollState = rememberScrollState()
 
     if (showProfileDialog) {
-        AlertDialog(
-            onDismissRequest = { showProfileDialog = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.AccountCircle,
-                    contentDescription = "Profil",
-                    tint = TealPrimary,
-                    modifier = Modifier.size(40.dp)
-                )
-            },
-            title = {
-                Text(
-                    text = "Profil Ibu Hamil",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
-            },
-            text = {
+        InfoDialog(
+            title = "Profil Ibu Hamil",
+            onDismiss = { showProfileDialog = false },
+            icon = Icons.Default.AccountCircle,
+            dismissText = "Tutup",
+            content = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -103,21 +90,21 @@ fun BerandaIbuHamilScreen(
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showProfileDialog = false
-                        onLogout()
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(
+                        onClick = {
+                            showProfileDialog = false
+                            onLogout()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Keluar dari akun",
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
                     }
-                ) {
-                    Text("Keluar dari akun", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showProfileDialog = false }) {
-                    Text("Tutup", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -198,7 +185,7 @@ fun BerandaIbuHamilScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Status Ikon",
+                            contentDescription = "Status Ikon Hari Ini",
                             tint = bannerFg,
                             modifier = Modifier.size(20.dp)
                         )
@@ -234,7 +221,7 @@ fun BerandaIbuHamilScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Medication,
-                            contentDescription = "Suplemen",
+                            contentDescription = "Pengingat Suplemen",
                             tint = TealPrimary,
                             modifier = Modifier.size(22.dp)
                         )
@@ -300,7 +287,7 @@ fun BerandaIbuHamilScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Rekap",
+                            contentDescription = "Rekap Mingguan",
                             tint = TealPrimary,
                             modifier = Modifier.size(20.dp)
                         )

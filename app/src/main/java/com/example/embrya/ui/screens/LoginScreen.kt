@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -56,6 +55,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.embrya.ui.components.EmbryaCard
+import com.example.embrya.ui.components.InfoDialog
 import com.example.embrya.ui.components.PrimaryButton
 import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.NavyPrimary
@@ -80,44 +80,26 @@ fun LoginScreen(
     val scrollState = rememberScrollState()
 
     if (showDemoDialog) {
-        AlertDialog(
-            onDismissRequest = { showDemoDialog = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Info,
-                    contentDescription = "Info Akun Demo",
-                    tint = TealPrimary,
-                    modifier = Modifier.size(32.dp)
-                )
-            },
-            title = {
-                Text(
-                    text = "Akun Demo Embrya",
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-            },
-            text = {
+        InfoDialog(
+            title = "Akun Demo Embrya",
+            onDismiss = { showDemoDialog = false },
+            dismissText = "Mengerti",
+            content = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Aplikasi ini berjalan dalam mode simulasi/prototipe tanpa backend external.",
-                        fontSize = 14.sp
+                        fontSize = 13.sp
                     )
                     Text(
                         text = "• Ibu Hamil / Pendamping:\n  Email: siti.aminah@email.com\n  Profil: Ibu Siti (28 Mg)",
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "• Pakar / Nakes:\n  Email: dr.andini@email.com\n  Profil: dr. Andini, Sp.OG",
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showDemoDialog = false }) {
-                    Text("Mengerti", color = TealPrimary, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -146,13 +128,13 @@ fun LoginScreen(
             ) {
                 Icon(
                     imageVector = Icons.Default.Shield,
-                    contentDescription = "Logo Embrya",
+                    contentDescription = "Logo Perisai Embrya",
                     tint = TealPrimary,
                     modifier = Modifier.size(48.dp)
                 )
                 Icon(
                     imageVector = Icons.Default.LocationOn,
-                    contentDescription = "Lokasi",
+                    contentDescription = "Ikon Lokasi Puskesmas",
                     tint = MaterialTheme.colorScheme.surface,
                     modifier = Modifier.size(24.dp)
                 )

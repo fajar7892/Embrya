@@ -12,8 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.embrya.ui.theme.EmbryaTheme
 
 @Composable
 fun SecondaryButton(
@@ -39,6 +41,17 @@ fun SecondaryButton(
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
             color = if (enabled) contentColor else contentColor.copy(alpha = 0.5f)
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun SecondaryButtonPreview() {
+    EmbryaTheme {
+        SecondaryButton(
+            text = "Tandai Sudah Diminum",
+            onClick = {}
         )
     }
 }

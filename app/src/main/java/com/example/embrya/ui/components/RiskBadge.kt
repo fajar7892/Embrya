@@ -3,6 +3,7 @@ package com.example.embrya.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,9 +20,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.embrya.model.RiskLevel
+import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.LocalRiskColors
 
 private data class RiskConfig(
@@ -46,21 +49,21 @@ fun RiskBadge(
             contentColor = riskColors.green,
             icon = Icons.Default.CheckCircle,
             defaultText = "AMAN",
-            contentDescription = "Status Aman"
+            contentDescription = "Ikon Status Aman"
         )
         RiskLevel.YELLOW -> RiskConfig(
             containerColor = riskColors.yellowContainer,
             contentColor = riskColors.yellow,
             icon = Icons.Default.Warning,
             defaultText = "WASPADA",
-            contentDescription = "Status Waspada"
+            contentDescription = "Ikon Status Waspada"
         )
         RiskLevel.RED -> RiskConfig(
             containerColor = riskColors.redContainer,
             contentColor = riskColors.red,
             icon = Icons.Default.Error,
             defaultText = "SEGERA KE IGD",
-            contentDescription = "Status Bahaya / Darurat"
+            contentDescription = "Ikon Status Bahaya / Darurat"
         )
     }
 
@@ -68,6 +71,7 @@ fun RiskBadge(
 
     Row(
         modifier = modifier
+            .defaultMinSize(minHeight = 44.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(config.containerColor)
             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -86,5 +90,29 @@ fun RiskBadge(
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold
         )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun RiskBadgeGreenPreview() {
+    EmbryaTheme {
+        RiskBadge(level = RiskLevel.GREEN)
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun RiskBadgeYellowPreview() {
+    EmbryaTheme {
+        RiskBadge(level = RiskLevel.YELLOW)
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun RiskBadgeRedPreview() {
+    EmbryaTheme {
+        RiskBadge(level = RiskLevel.RED)
     }
 }

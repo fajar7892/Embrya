@@ -19,8 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.NavyPrimary
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -103,4 +105,29 @@ fun EmbryaTopBar(
             actionIconContentColor = contentColor
         )
     )
+}
+
+@Preview(showBackground = true)
+@Composable
+fun EmbryaTopBarIbuHamilPreview() {
+    EmbryaTheme {
+        EmbryaTopBar(
+            title = "Halo, Ibu Siti (28 Mg)",
+            subtitle = "Usia Kehamilan: 28 Minggu",
+            onProfileClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun EmbryaTopBarNavyPreview() {
+    EmbryaTheme {
+        EmbryaTopBar(
+            title = "EMBRYA KLINIS",
+            subtitle = "Dashboard Pakar — dr. Andini, Sp.OG",
+            isNavy = true,
+            onLogoutClick = {}
+        )
+    }
 }

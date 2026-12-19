@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,31 +52,42 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.embrya.ui.components.EmbryaCard
 import com.example.embrya.ui.components.InfoDialog
 import com.example.embrya.ui.components.PrimaryButton
-import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.NavyPrimary
 import com.example.embrya.ui.theme.TealPrimary
-
-enum class UserRole {
-    IBU_HAMIL,
-    PAKAR
-}
+import com.example.embrya.ui.viewmodel.AuthUiState
+import com.example.embrya.ui.viewmodel.AuthViewModel
 
 @Composable
 fun LoginScreen(
-    onLoginSuccess: (UserRole) -> Unit,
+    authViewModel: AuthViewModel,
+    onLoginSuccess: (String) -> Unit,
+    onNavigateToRegister: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var email by remember { mutableStateOf("siti.aminah@email.com") }
     var password by remember { mutableStateOf("password123") }
     var isPasswordVisible by remember { mutableStateOf(false) }
-    var selectedRole by remember { mutableStateOf(UserRole.IBU_HAMIL) }
+    var selectedRole by remember { mutableStateOf("IBU_HAMIL") }
     var showDemoDialog by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val authState by authViewModel.uiState.collectAsState()
+
+    when (authState) {
+        is AuthUiState.Success -> {
+            val role = (authState as AuthUiState.Success).role
+            onLoginSuccess(role)
+        }
+        is AuthUiState.Error -> {
+            errorMessage = (authState as AuthUiState.Error).message
+        }
+        else -> {}
+    }
 
     val scrollState = rememberScrollState()
 
@@ -87,16 +99,16 @@ fun LoginScreen(
             content = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Aplikasi ini berjalan dalam mode simulasi/prototipe tanpa backend external.",
+                        text = "Aplikasi ini berjalan dengan database lokal (Room) dan data seed demo.",
                         fontSize = 13.sp
                     )
                     Text(
-                        text = "• Ibu Hamil / Pendamping:\n  Email: siti.aminah@email.com\n  Profil: Ibu Siti (28 Mg)",
+                        text = "• Ibu Hamil Demo:\n  Email: siti.aminah@email.com\n  Sandi: password123",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "• Pakar / Nakes:\n  Email: dr.andini@email.com\n  Profil: dr. Andini, Sp.OG",
+                        text = "• Pakar / Nakes Demo:\n  Email: dr.andini@email.com\n  Sandi: password123",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -118,7 +130,6 @@ fun LoginScreen(
         ) {
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Logo Perisai-Lokasi
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -142,7 +153,6 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Judul & Subjudul
             Text(
                 text = "Embrya",
                 fontSize = 28.sp,
@@ -184,7 +194,6 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Kartu "Masuk ke Akun Anda"
             EmbryaCard {
                 Text(
                     text = "Masuk ke Akun Anda",
@@ -195,7 +204,6 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Input Email / No. HP
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
@@ -208,7 +216,6 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Input Kata Sandi
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
@@ -229,7 +236,6 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Section Pilih Peran Akun
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -257,15 +263,14 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Radio Card 1: Ibu Hamil / Keluarga Pendamping
-                val isIbuHamilSelected = selectedRole == UserRole.IBU_HAMIL
+                val isIbuHamilSelected = selectedRole == "IBU_HAMIL"
                 RoleRadioCard(
                     title = "Masuk sebagai Ibu Hamil / Keluarga Pendamping",
                     subtitle = "Pemantauan harian, pengingat suplemen, dan laporan kesehatan.",
                     isSelected = isIbuHamilSelected,
                     accentColor = TealPrimary,
                     onClick = {
-                        selectedRole = UserRole.IBU_HAMIL
+                        selectedRole = "IBU_HAMIL"
                         if (email == "dr.andini@email.com") {
                             email = "siti.aminah@email.com"
                         }
@@ -274,34 +279,50 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Radio Card 2: Pakar / Tenaga Kesehatan
-                val isPakarSelected = selectedRole == UserRole.PAKAR
+                val isPakarSelected = selectedRole == "PAKAR"
                 RoleRadioCard(
                     title = "Masuk sebagai Pakar / Tenaga Kesehatan (Sp.OG / Bidan)",
                     subtitle = "Pengelolaan basis pengetahuan SPKK dan pemantauan rekap pasien.",
                     isSelected = isPakarSelected,
                     accentColor = NavyPrimary,
                     onClick = {
-                        selectedRole = UserRole.PAKAR
+                        selectedRole = "PAKAR"
                         if (email == "siti.aminah@email.com") {
                             email = "dr.andini@email.com"
                         }
                     }
                 )
 
+                if (errorMessage != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = errorMessage!!,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Tombol "Masuk →"
                 PrimaryButton(
                     text = "Masuk →",
-                    onClick = { onLoginSuccess(selectedRole) },
-                    containerColor = if (selectedRole == UserRole.PAKAR) NavyPrimary else TealPrimary
+                    onClick = {
+                        errorMessage = null
+                        authViewModel.login(email, password)
+                    },
+                    containerColor = if (selectedRole == "PAKAR") NavyPrimary else TealPrimary
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Footer Text
+            TextButton(onClick = onNavigateToRegister) {
+                Text("Belum punya akun? Daftar", color = TealPrimary, fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             Text(
                 text = "Aplikasi Embrya • Terhubung dengan Puskesmas & Sp.OG",
                 fontSize = 12.sp,
@@ -381,13 +402,5 @@ private fun RoleRadioCard(
                 )
             }
         }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 393, heightDp = 852)
-@Composable
-fun LoginScreenPreview() {
-    EmbryaTheme {
-        LoginScreen(onLoginSuccess = {})
     }
 }

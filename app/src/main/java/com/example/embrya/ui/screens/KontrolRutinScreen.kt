@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.embrya.data.AppContainer
+import com.example.embrya.data.local.UserEntity
 import com.example.embrya.model.RiskLevel
 import com.example.embrya.ui.components.EmbryaCard
 import com.example.embrya.ui.components.EmbryaTopBar
@@ -64,6 +68,7 @@ import com.example.embrya.ui.components.RiskBadge
 import com.example.embrya.ui.components.SecondaryButton
 import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.TealPrimary
+import com.example.embrya.ui.viewmodel.IbuHamilViewModel
 import com.example.embrya.util.PhotoUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -88,11 +93,19 @@ enum class PhotoFlowState {
 
 @Composable
 fun KontrolRutinScreen(
+    currentUser: UserEntity?,
+    appContainer: AppContainer,
     modifier: Modifier = Modifier,
     onBackClick: (() -> Unit)? = null,
     onProfileClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val userId = currentUser?.id ?: 0L
+    val viewModel: IbuHamilViewModel = viewModel(
+        factory = IbuHamilViewModel.provideFactory(appContainer.dao, userId)
+    )
+
+    val photos by viewModel.photos.collectAsState()
 
     var weightInput by remember { mutableStateOf("64.5") }
     var hbInput by remember { mutableStateOf("11.4") }
@@ -143,7 +156,6 @@ fun KontrolRutinScreen(
 
     val scrollState = rememberScrollState()
 
-    // Galeri Launcher
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -153,7 +165,6 @@ fun KontrolRutinScreen(
         }
     }
 
-    // Kamera Launcher
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
@@ -167,7 +178,6 @@ fun KontrolRutinScreen(
         tempCameraUriString = null
     }
 
-    // Dialog Pilihan Sumber Foto (Kamera / Galeri)
     if (showSourceDialog) {
         AlertDialog(
             onDismissRequest = { showSourceDialog = false },
@@ -229,7 +239,6 @@ fun KontrolRutinScreen(
             title = "Kontrol Disimpan",
             onDismiss = {
                 showSavedDialog = false
-                // Hapus hanya jika file cache aplikasi
                 PhotoUtils.deleteIfAppCacheFile(context, currentPhotoUriString)
                 currentPhotoUriString = null
                 photoFlowState = PhotoFlowState.AWAL
@@ -302,7 +311,6 @@ fun KontrolRutinScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Form "Catat Kontrol Klinik / Puskesmas"
             EmbryaCard {
                 Text(
                     text = "Catat Kontrol Klinik / Puskesmas",
@@ -356,7 +364,6 @@ fun KontrolRutinScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Foto Buku Kontrol / USG dengan alur Awal -> Pratinjau -> Terlampir -> Ulang
                 Text(
                     text = "Foto Buku Kontrol / USG",
                     fontSize = 14.sp,
@@ -416,7 +423,6 @@ fun KontrolRutinScreen(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             
-                            // Pratinjau Gambar Decoded di Dispatchers.IO
                             if (currentPhotoUriString != null) {
                                 DecodedCachedImage(
                                     uriString = currentPhotoUriString!!,
@@ -444,6 +450,9 @@ fun KontrolRutinScreen(
                                 PrimaryButton(
                                     text = "Gunakan Foto",
                                     onClick = {
+                                        if (currentPhotoUriString != null) {
+                                            viewModel.savePhoto("USG", "Buku Kontrol / USG", currentPhotoUriString!!, context)
+                                        }
                                         photoFlowState = PhotoFlowState.TERLAMPIR
                                     },
                                     modifier = Modifier.weight(1f)
@@ -452,34 +461,50 @@ fun KontrolRutinScreen(
                         }
                     }
                     PhotoFlowState.TERLAMPIR -> {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { showSourceDialog = true },
-                            color = TealPrimary.copy(alpha = 0.08f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, TealPrimary),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { showSourceDialog = true },
+                                color = TealPrimary.copy(alpha = 0.08f),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, TealPrimary),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                androidx.compose.material3.Icon(
-                                    imageVector = Icons.Default.Image,
-                                    contentDescription = "Ikon Foto Terlampir",
-                                    tint = TealPrimary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "Foto Terlampir (Ketuk untuk ganti)",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TealPrimary
-                                )
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        imageVector = Icons.Default.Image,
+                                        contentDescription = "Ikon Foto Terlampir",
+                                        tint = TealPrimary,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = "Foto Terlampir (Ketuk untuk ganti)",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TealPrimary
+                                    )
+                                }
+                            }
+
+                            // Tampilkan daftar foto tersimpan di DB
+                            photos.forEach { p ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(text = "• ${p.label}", fontSize = 12.sp)
+                                    TextButton(onClick = { viewModel.deletePhoto(p.id) }) {
+                                        Text("Hapus", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
                             }
                         }
                     }
@@ -605,6 +630,9 @@ private fun DecodedCachedImage(
 @Composable
 fun KontrolRutinScreenPreview() {
     EmbryaTheme {
-        KontrolRutinScreen()
+        KontrolRutinScreen(
+            currentUser = null,
+            appContainer = null as AppContainer
+        )
     }
 }

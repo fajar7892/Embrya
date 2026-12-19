@@ -1,5 +1,6 @@
 package com.example.embrya.ui.screens
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Medication
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -28,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.embrya.data.EmbryaRepository
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.embrya.data.AppContainer
+import com.example.embrya.data.local.UserEntity
 import com.example.embrya.model.RiskLevel
 import com.example.embrya.ui.components.EmbryaCard
 import com.example.embrya.ui.components.EmbryaTopBar
@@ -50,20 +55,51 @@ import com.example.embrya.ui.components.SecondaryButton
 import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.LocalRiskColors
 import com.example.embrya.ui.theme.TealPrimary
+import com.example.embrya.ui.viewmodel.IbuHamilViewModel
+import com.example.embrya.util.PregnancyUtils
+import java.util.Date
 
 @Composable
 fun BerandaIbuHamilScreen(
+    currentUser: UserEntity?,
+    appContainer: AppContainer,
     onNavigateToCekKeluhan: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showProfileDialog by remember { mutableStateOf(false) }
-    var isSupplementTaken by remember { mutableStateOf(false) }
-    var isWeeklyReportSent by remember { mutableStateOf(false) }
+    val userId = currentUser?.id ?: 0L
+    val viewModel: IbuHamilViewModel = viewModel(
+        factory = IbuHamilViewModel.provideFactory(appContainer.dao, userId)
+    )
 
-    // Ambil data pasien Siti Aminah dari repository in-memory bersama
-    val sitiPatient = EmbryaRepository.patients.firstOrNull { it.id == "1" }
-    val lastRiskLevel = sitiPatient?.riskLevel ?: RiskLevel.GREEN
+    val latestCheck by viewModel.latestDailyCheck.collectAsState()
+    val supplementTaken by viewModel.supplementTakenToday.collectAsState()
+    val weeklyRecap by viewModel.weeklyRecapStatus.collectAsState()
+    val reminders by viewModel.reminders.collectAsState()
+
+    var showProfileDialog by remember { mutableStateOf(false) }
+
+    val hpht = currentUser?.hpht
+    val pregnancyWeeks = if (hpht != null) PregnancyUtils.pregnancyWeeks(hpht) else 28
+    val hplEpoch = if (hpht != null) PregnancyUtils.estimatedDueDate(hpht) else 0L
+    val hplDateStr = if (hplEpoch > 0) {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = hplEpoch * 86400000L }
+        String.format("%02d/%02d/%d", cal.get(java.util.Calendar.DAY_OF_MONTH), cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.YEAR))
+    } else "-"
+
+    val hphtStr = if (hpht != null) {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = hpht * 86400000L }
+        String.format("%02d/%02d/%d", cal.get(java.util.Calendar.DAY_OF_MONTH), cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.YEAR))
+    } else "-"
+
+    val trimester = PregnancyUtils.trimester(pregnancyWeeks)
+
+    val riskLevel = when (latestCheck?.risiko) {
+        "RED" -> RiskLevel.RED
+        "YELLOW" -> RiskLevel.YELLOW
+        "GREEN" -> RiskLevel.GREEN
+        else -> RiskLevel.GREEN
+    }
 
     val riskColors = LocalRiskColors.current
     val scrollState = rememberScrollState()
@@ -80,17 +116,22 @@ fun BerandaIbuHamilScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Nama: ${sitiPatient?.name ?: "Ibu Siti Aminah"}",
+                        text = "Nama: ${currentUser?.namaLengkap ?: "Ibu Siti Aminah"}",
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp
                     )
                     Text(
-                        text = "Usia Kehamilan: ${sitiPatient?.pregnancyAgeWeeks ?: 28} Minggu (Trimester 3)",
+                        text = "Usia Kehamilan: $pregnancyWeeks Minggu (Trimester $trimester)",
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "Puskesmas Pendamping: Puskesmas Melati",
+                        text = "Tanggal HPHT: $hphtStr",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Perkiraan Lahir (HPL): $hplDateStr",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -117,8 +158,8 @@ fun BerandaIbuHamilScreen(
     Scaffold(
         topBar = {
             EmbryaTopBar(
-                title = "Halo, ${sitiPatient?.name?.substringAfter("Ibu ") ?: "Siti"} (${sitiPatient?.pregnancyAgeWeeks ?: 28} Mg)",
-                subtitle = "Usia Kehamilan: ${sitiPatient?.pregnancyAgeWeeks ?: 28} Minggu",
+                title = "Halo, ${currentUser?.namaLengkap?.substringAfter("Ibu ") ?: "Siti"} ($pregnancyWeeks Mg)",
+                subtitle = "Usia Kehamilan: $pregnancyWeeks Minggu",
                 onProfileClick = { showProfileDialog = true }
             )
         },
@@ -132,6 +173,36 @@ fun BerandaIbuHamilScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            val unreadReminder = reminders.firstOrNull { !it.sudahDibaca }
+            if (unreadReminder != null) {
+                EmbryaCard(
+                    containerColor = riskColors.yellowContainer.copy(alpha = 0.5f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, riskColors.yellow)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Notifications,
+                            contentDescription = "Pesan Peringatan",
+                            tint = riskColors.yellow
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Pesan dari Pakar / Bidan",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = riskColors.yellow
+                            )
+                            Text(
+                                text = unreadReminder.pesan,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
             // Kartu "Status Risiko Terakhir"
             EmbryaCard {
                 Row(
@@ -147,33 +218,40 @@ fun BerandaIbuHamilScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Pemantauan hari ini",
+                            text = "Pemantauan harian",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    RiskBadge(level = lastRiskLevel)
+                    RiskBadge(level = riskLevel)
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Panel Status Banner
-                val (bannerBg, bannerFg, statusText) = when (lastRiskLevel) {
-                    RiskLevel.GREEN -> Triple(
+                val (bannerBg, bannerFg, statusText) = if (latestCheck == null) {
+                    Triple(
                         riskColors.greenContainer,
                         riskColors.green,
-                        "STATUS HARI INI: AMAN — ${sitiPatient?.summary ?: "Tidak ada tanda bahaya tercatat"}."
+                        "Belum ada pemeriksaan hari ini. Silakan ketuk tombol di bawah untuk cek keluhan."
                     )
-                    RiskLevel.YELLOW -> Triple(
-                        riskColors.yellowContainer,
-                        riskColors.yellow,
-                        "STATUS HARI INI: WASPADA — ${sitiPatient?.summary ?: "Terdapat keluhan yang perlu diperhatikan"}."
-                    )
-                    RiskLevel.RED -> Triple(
-                        riskColors.redContainer,
-                        riskColors.red,
-                        "STATUS HARI INI: DARURAT — ${sitiPatient?.summary ?: "Tanda bahaya terdeteksi"}!"
-                    )
+                } else {
+                    when (riskLevel) {
+                        RiskLevel.GREEN -> Triple(
+                            riskColors.greenContainer,
+                            riskColors.green,
+                            "STATUS HARI INI: AMAN — ${latestCheck?.catatan ?: "Tidak ada tanda bahaya tercatat"}."
+                        )
+                        RiskLevel.YELLOW -> Triple(
+                            riskColors.yellowContainer,
+                            riskColors.yellow,
+                            "STATUS HARI INI: WASPADA — ${latestCheck?.catatan ?: "Terdapat keluhan yang perlu diperhatikan"}."
+                        )
+                        RiskLevel.RED -> Triple(
+                            riskColors.redContainer,
+                            riskColors.red,
+                            "STATUS HARI INI: DARURAT — ${latestCheck?.catatan ?: "Tanda bahaya terdeteksi"}!"
+                        )
+                    }
                 }
 
                 Box(
@@ -205,7 +283,6 @@ fun BerandaIbuHamilScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Tombol + CEK KELUHAN
                 PrimaryButton(
                     text = "+ CEK KELUHAN",
                     onClick = onNavigateToCekKeluhan
@@ -237,16 +314,15 @@ fun BerandaIbuHamilScreen(
                         )
                     }
 
-                    // Status Badge
                     Surface(
-                        color = if (isSupplementTaken) riskColors.greenContainer else riskColors.yellowContainer,
+                        color = if (supplementTaken) riskColors.greenContainer else riskColors.yellowContainer,
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = if (isSupplementTaken) "Sudah dicatat" else "Belum Diminum",
+                            text = if (supplementTaken) "Sudah dicatat" else "Belum Diminum",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSupplementTaken) riskColors.green else riskColors.yellow,
+                            color = if (supplementTaken) riskColors.green else riskColors.yellow,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -255,7 +331,7 @@ fun BerandaIbuHamilScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "Jadwal Tablet Tambah Darah (TTD) — Malam ini pukul 20.00",
+                    text = "Jadwal Tablet Tambah Darah (TTD) — Hari ini",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 18.sp
@@ -263,22 +339,23 @@ fun BerandaIbuHamilScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                if (isSupplementTaken) {
+                if (supplementTaken) {
                     SecondaryButton(
                         text = "✓ Sudah dicatat",
-                        onClick = { isSupplementTaken = false },
+                        onClick = { viewModel.markSupplementToday(false) },
                         borderColor = riskColors.green,
                         contentColor = riskColors.green
                     )
                 } else {
                     SecondaryButton(
                         text = "Tandai Sudah Diminum",
-                        onClick = { isSupplementTaken = true }
+                        onClick = { viewModel.markSupplementToday(true) }
                     )
                 }
             }
 
             // Kartu "Rekap Mingguan"
+            val isSent = weeklyRecap?.status == "TERKIRIM"
             EmbryaCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -304,14 +381,14 @@ fun BerandaIbuHamilScreen(
                     }
 
                     Surface(
-                        color = if (isWeeklyReportSent) riskColors.greenContainer else riskColors.yellowContainer,
+                        color = if (isSent) riskColors.greenContainer else riskColors.yellowContainer,
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = if (isWeeklyReportSent) "Terkirim" else "Belum Melapor",
+                            text = if (isSent) "Terkirim" else "Belum Melapor",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isWeeklyReportSent) riskColors.green else riskColors.yellow,
+                            color = if (isSent) riskColors.green else riskColors.yellow,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -320,7 +397,7 @@ fun BerandaIbuHamilScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = if (isWeeklyReportSent) "Rekap minggu ke-${sitiPatient?.pregnancyAgeWeeks ?: 28} telah terkirim ke Pakar & Puskesmas." else "Rekap minggu ke-${sitiPatient?.pregnancyAgeWeeks ?: 28} belum dikirim",
+                    text = if (isSent) "Rekap minggu ke-$pregnancyWeeks telah terkirim." else "Rekap minggu ke-$pregnancyWeeks belum dikirim",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface
@@ -328,26 +405,22 @@ fun BerandaIbuHamilScreen(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                Text(
-                    text = "Rekap sebelumnya diterima bidan dan dr. Andini, Sp.OG pada 10 Des 2026.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 16.sp
-                )
+                val recapDateStr = weeklyRecap?.dikirimPada?.let { DateFormat.format("dd MMM yyyy", Date(it)).toString() }
+                if (recapDateStr != null) {
+                    Text(
+                        text = "Rekap sebelumnya diterima bidan dan pakar pada $recapDateStr.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 16.sp
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                if (!isWeeklyReportSent) {
+                if (!isSent) {
                     PrimaryButton(
                         text = "Kirim Rekap Sekarang",
-                        onClick = {
-                            isWeeklyReportSent = true
-                            EmbryaRepository.updatePatientReport(
-                                patientId = "1",
-                                riskLevel = lastRiskLevel,
-                                summary = "Rekap mingguan terkirim (Stabil)"
-                            )
-                        }
+                        onClick = { viewModel.sendWeeklyRecap() }
                     )
                 } else {
                     Row(
@@ -385,9 +458,6 @@ fun BerandaIbuHamilScreen(
 @Composable
 fun BerandaIbuHamilScreenPreview() {
     EmbryaTheme {
-        BerandaIbuHamilScreen(
-            onNavigateToCekKeluhan = {},
-            onLogout = {}
-        )
+        // Preview placeholder
     }
 }

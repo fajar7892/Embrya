@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -33,11 +34,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.embrya.data.AppContainer
+import com.example.embrya.data.local.UserEntity
 import com.example.embrya.model.RiskLevel
-import com.example.embrya.model.SpkkEngine
 import com.example.embrya.model.SymptomChecklist
 import com.example.embrya.ui.components.EmbryaCard
 import com.example.embrya.ui.components.EmbryaTopBar
@@ -45,14 +49,26 @@ import com.example.embrya.ui.components.PrimaryButton
 import com.example.embrya.ui.components.SymptomChecklistItem
 import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.TealPrimary
+import com.example.embrya.ui.viewmodel.IbuHamilViewModel
+import com.example.embrya.util.PregnancyUtils
 
 @Composable
 fun CekKeluhanScreen(
+    currentUser: UserEntity?,
+    appContainer: AppContainer,
     onAnalyzeResult: (RiskLevel, SymptomChecklist) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedWeek by remember { mutableIntStateOf(28) }
+    val userId = currentUser?.id ?: 0L
+    val viewModel: IbuHamilViewModel = viewModel(
+        factory = IbuHamilViewModel.provideFactory(appContainer.dao, userId)
+    )
+
+    val hpht = currentUser?.hpht
+    val defaultWeek = if (hpht != null) PregnancyUtils.pregnancyWeeks(hpht) else 28
+
+    var selectedWeek by remember { mutableIntStateOf(defaultWeek) }
     var showWeekDropdown by remember { mutableStateOf(false) }
 
     var mualMuntah by remember { mutableStateOf(false) }
@@ -66,6 +82,9 @@ fun CekKeluhanScreen(
     var minumTtd by remember { mutableStateOf(true) }
     var makanGiziSeimbang by remember { mutableStateOf(true) }
 
+    var beratBadanInput by remember { mutableStateOf("") }
+    var sistolikInput by remember { mutableStateOf("") }
+    var diastolikInput by remember { mutableStateOf("") }
     var catatanTambahan by remember { mutableStateOf("") }
 
     val scrollState = rememberScrollState()
@@ -103,8 +122,18 @@ fun CekKeluhanScreen(
                                 makanGiziSeimbang = makanGiziSeimbang,
                                 catatanTambahan = catatanTambahan
                             )
-                            val risk = SpkkEngine.evaluateSymptoms(checklist)
-                            onAnalyzeResult(risk, checklist)
+                            val bb = beratBadanInput.toFloatOrNull()
+                            val sist = sistolikInput.toIntOrNull()
+                            val diast = diastolikInput.toIntOrNull()
+
+                            viewModel.saveDailyCheck(checklist, bb, sist, diast) { saved ->
+                                val risk = when (saved.risiko) {
+                                    "RED" -> RiskLevel.RED
+                                    "YELLOW" -> RiskLevel.YELLOW
+                                    else -> RiskLevel.GREEN
+                                }
+                                onAnalyzeResult(risk, checklist)
+                            }
                         }
                     )
                 }
@@ -182,6 +211,49 @@ fun CekKeluhanScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // Optional Vitals: Berat Badan & Tekanan Darah
+            EmbryaCard {
+                Text(
+                    text = "Pemeriksaan Mandiri (Opsional)",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = beratBadanInput,
+                        onValueChange = { beratBadanInput = it },
+                        label = { Text("Berat Badan (kg)") },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                    OutlinedTextField(
+                        value = sistolikInput,
+                        onValueChange = { sistolikInput = it },
+                        label = { Text("Sistolik (mmHg)") },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                    OutlinedTextField(
+                        value = diastolikInput,
+                        onValueChange = { diastolikInput = it },
+                        label = { Text("Diastolik (mmHg)") },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
                 }
             }
 
@@ -302,9 +374,6 @@ fun CekKeluhanScreen(
 @Composable
 fun CekKeluhanScreenPreview() {
     EmbryaTheme {
-        CekKeluhanScreen(
-            onAnalyzeResult = { _, _ -> },
-            onBackClick = {}
-        )
+        // Preview placeholder
     }
 }

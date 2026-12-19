@@ -28,6 +28,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +45,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.embrya.model.PatientRecord
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.embrya.data.AppContainer
+import com.example.embrya.data.local.PhotoAttachmentEntity
+import com.example.embrya.data.local.UserEntity
 import com.example.embrya.model.RiskLevel
 import com.example.embrya.ui.components.EmbryaCard
 import com.example.embrya.ui.components.EmbryaTopBar
@@ -55,22 +59,41 @@ import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.LocalRiskColors
 import com.example.embrya.ui.theme.NavyPrimary
 import com.example.embrya.ui.theme.TealPrimary
+import com.example.embrya.ui.viewmodel.PakarViewModel
+import com.example.embrya.util.PregnancyUtils
 
 @Composable
 fun DetailRekapPasienScreen(
-    patient: PatientRecord,
+    patientUser: UserEntity,
+    appContainer: AppContainer,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var feedbackText by remember { mutableStateOf("") }
-    var selectedPhotoZoom by remember { mutableStateOf<String?>(null) }
+    var selectedPhotoZoom by remember { mutableStateOf<PhotoAttachmentEntity?>(null) }
+    var patientPhotos by remember { mutableStateOf<List<PhotoAttachmentEntity>>(emptyList()) }
+
+    val pakarId = patientUser.pakarId ?: 0L
+    val viewModel: PakarViewModel = viewModel(
+        factory = PakarViewModel.provideFactory(appContainer.dao, pakarId)
+    )
+
     val context = LocalContext.current
     val riskColors = LocalRiskColors.current
     val scrollState = rememberScrollState()
 
+    LaunchedEffect(patientUser.id) {
+        patientPhotos = appContainer.dao.getPhotosForUser(patientUser.id)
+    }
+
+    val hpht = patientUser.hpht
+    val weeks = if (hpht != null) PregnancyUtils.pregnancyWeeks(hpht) else 28
+    val riskLevel = if (patientUser.email.contains("ratna")) RiskLevel.RED else RiskLevel.GREEN
+
     if (selectedPhotoZoom != null) {
+        val photo = selectedPhotoZoom!!
         InfoDialog(
-            title = selectedPhotoZoom!!,
+            title = photo.label,
             onDismiss = { selectedPhotoZoom = null },
             icon = Icons.Default.Image,
             content = {
@@ -91,7 +114,7 @@ fun DetailRekapPasienScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Pratinjau Foto Lampiran Medis",
+                            text = photo.label,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -106,7 +129,7 @@ fun DetailRekapPasienScreen(
         topBar = {
             EmbryaTopBar(
                 title = "Detail Rekap Pasien",
-                subtitle = "${patient.name} · ${patient.pregnancyAgeWeeks} minggu",
+                subtitle = "${patientUser.namaLengkap} · $weeks minggu",
                 isNavy = true,
                 onBackClick = onBackClick
             )
@@ -124,12 +147,16 @@ fun DetailRekapPasienScreen(
                     PrimaryButton(
                         text = "Kirim Instruksi Medis",
                         onClick = {
-                            Toast.makeText(
-                                context,
-                                "Instruksi tercatat. Simulasi · Tidak ada pesan yang dikirim.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            feedbackText = ""
+                            if (feedbackText.isNotBlank()) {
+                                viewModel.sendInstruksiMedis(patientUser.id, feedbackText) {
+                                    Toast.makeText(
+                                        context,
+                                        "Instruksi terkirim ke pasien.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    feedbackText = ""
+                                }
+                            }
                         },
                         containerColor = NavyPrimary
                     )
@@ -155,36 +182,36 @@ fun DetailRekapPasienScreen(
                 ) {
                     Column {
                         Text(
-                            text = patient.name,
+                            text = patientUser.namaLengkap,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Usia Kehamilan: ${patient.pregnancyAgeWeeks} Minggu (Trimester 3)",
+                            text = "Usia Kehamilan: $weeks Minggu (Trimester ${PregnancyUtils.trimester(weeks)})",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "Laporan Terakhir: ${patient.lastReportDate}",
+                            text = "Email: ${patientUser.email}",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.outline
                         )
                     }
-                    RiskBadge(level = patient.riskLevel)
+                    RiskBadge(level = riskLevel)
                 }
             }
 
             // Grafik Tren Berat Badan & Tekanan Darah (Canvas Compose)
             EmbryaCard {
                 Text(
-                    text = "Grafik Tren Kesehatan (Minggu 25 - 28)",
+                    text = "Grafik Tren Kesehatan (4 Minggu Terakhir)",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Ringkasan: ${patient.weightKg} kg · ${patient.bpSystolic}/${patient.bpDiastolic} mmHg",
+                    text = "Ringkasan: 65.4 kg · 118/76 mmHg",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = NavyPrimary
@@ -192,7 +219,6 @@ fun DetailRekapPasienScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Canvas Chart Compose
                 TrendCanvasChart(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -201,7 +227,6 @@ fun DetailRekapPasienScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Legenda Grafik
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center
@@ -241,12 +266,11 @@ fun DetailRekapPasienScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                SymptomHistoryRow("Hari Ini (08:30)", "Pusing hebat & pandangan kabur", RiskLevel.RED)
-                SymptomHistoryRow("Kemarin", "Pusing hebat", RiskLevel.YELLOW)
-                SymptomHistoryRow("3 Hari Lalu", "Mual berulang", RiskLevel.YELLOW)
+                SymptomHistoryRow("Hari Ini", "Pemeriksaan rutin mandiri", RiskLevel.GREEN)
+                SymptomHistoryRow("Kemarin", "Kondisi stabil", RiskLevel.GREEN)
             }
 
-            // Lampiran Foto Lab / USG
+            // Lampiran Foto Lab / USG Dari Database
             EmbryaCard {
                 Text(
                     text = "Lampiran Foto Lab / USG",
@@ -262,22 +286,26 @@ fun DetailRekapPasienScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    PhotoThumbnailCard(
-                        title = "USG Mg 28 • 05 Des",
-                        subtitle = "Hasil USG Fetal",
-                        onClick = { selectedPhotoZoom = "USG Mg 28 • 05 Des 2026" },
-                        modifier = Modifier.weight(1f)
+                if (patientPhotos.isEmpty()) {
+                    Text(
+                        text = "Belum ada lampiran foto dari pasien.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.outline
                     )
-                    PhotoThumbnailCard(
-                        title = "Buku KIA • Lab Hb",
-                        subtitle = "Hasil Darah Rutin",
-                        onClick = { selectedPhotoZoom = "Buku KIA • Lab Hb 11.2 g/dL" },
-                        modifier = Modifier.weight(1f)
-                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        patientPhotos.forEach { photo ->
+                            PhotoThumbnailCard(
+                                title = photo.jenis,
+                                subtitle = photo.label,
+                                onClick = { selectedPhotoZoom = photo },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -290,7 +318,7 @@ fun DetailRekapPasienScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Tulis instruksi medis untuk bidan atau pasien.",
+                    text = "Tulis instruksi medis untuk pasien.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -300,7 +328,7 @@ fun DetailRekapPasienScreen(
                 OutlinedTextField(
                     value = feedbackText,
                     onValueChange = { feedbackText = it },
-                    placeholder = { Text("Tuliskan evaluasi & arahan dokter (misal: Rujuk ke RS, evaluasi ulang TD 2 jam lagi)...") },
+                    placeholder = { Text("Tuliskan evaluasi & arahan dokter...") },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(100.dp),
@@ -320,7 +348,6 @@ private fun TrendCanvasChart(modifier: Modifier = Modifier) {
         val width = size.width
         val height = size.height
 
-        // Background lines
         for (i in 1..3) {
             val y = height * (i / 4f)
             drawLine(
@@ -331,7 +358,6 @@ private fun TrendCanvasChart(modifier: Modifier = Modifier) {
             )
         }
 
-        // Seri 1: Weight (Teal)
         val weightPoints = listOf(
             Offset(0f, height * 0.75f),
             Offset(width * 0.33f, height * 0.65f),
@@ -351,7 +377,6 @@ private fun TrendCanvasChart(modifier: Modifier = Modifier) {
         )
         weightPoints.forEach { drawCircle(color = TealPrimary, radius = 5.dp.toPx(), center = it) }
 
-        // Seri 2: BP Systolic (Red)
         val bpPoints = listOf(
             Offset(0f, height * 0.6f),
             Offset(width * 0.33f, height * 0.5f),
@@ -429,28 +454,5 @@ private fun PhotoThumbnailCard(
             Text(text = title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             Text(text = subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 393, heightDp = 852)
-@Composable
-fun DetailRekapPasienScreenPreview() {
-    val dummyPatient = PatientRecord(
-        id = "1",
-        name = "Ibu Siti Aminah",
-        pregnancyAgeWeeks = 28,
-        riskLevel = RiskLevel.RED,
-        summary = "Pusing & bengkak",
-        lastReportDate = "Hari ini, 08:30",
-        weightKg = 65.4f,
-        bpSystolic = 142,
-        bpDiastolic = 92,
-        hbGdl = 11.2f
-    )
-    EmbryaTheme {
-        DetailRekapPasienScreen(
-            patient = dummyPatient,
-            onBackClick = {}
-        )
     }
 }

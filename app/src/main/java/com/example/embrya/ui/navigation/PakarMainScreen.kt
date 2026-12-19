@@ -12,6 +12,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,22 +21,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
-import com.example.embrya.model.PatientRecord
+import com.example.embrya.data.AppContainer
+import com.example.embrya.data.local.UserEntity
 import com.example.embrya.ui.screens.DashboardPakarScreen
 import com.example.embrya.ui.screens.DetailRekapPasienScreen
 import com.example.embrya.ui.screens.KelolaSpkkScreen
-import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.NavyPrimary
+import kotlinx.coroutines.flow.firstOrNull
 
 @Composable
 fun PakarMainScreen(
+    appContainer: AppContainer,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTabItem by remember { mutableIntStateOf(0) }
-    var selectedPatientDetail by remember { mutableStateOf<PatientRecord?>(null) }
+    var selectedPatientDetail by remember { mutableStateOf<UserEntity?>(null) }
+    var currentPakar by remember { mutableStateOf<UserEntity?>(null) }
+
+    LaunchedEffect(Unit) {
+        val userId = appContainer.sessionManager.currentUserIdFlow.firstOrNull()
+        if (userId != null) {
+            currentPakar = appContainer.dao.getUserById(userId)
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -106,12 +116,15 @@ fun PakarMainScreen(
             0 -> {
                 if (selectedPatientDetail != null) {
                     DetailRekapPasienScreen(
-                        patient = selectedPatientDetail!!,
+                        patientUser = selectedPatientDetail!!,
+                        appContainer = appContainer,
                         onBackClick = { selectedPatientDetail = null },
                         modifier = screenModifier
                     )
                 } else {
                     DashboardPakarScreen(
+                        currentPakar = currentPakar,
+                        appContainer = appContainer,
                         onPatientClick = { patient ->
                             selectedPatientDetail = patient
                         },
@@ -125,13 +138,5 @@ fun PakarMainScreen(
                 modifier = screenModifier
             )
         }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 393, heightDp = 852)
-@Composable
-fun PakarMainScreenPreview() {
-    EmbryaTheme {
-        PakarMainScreen(onLogout = {})
     }
 }

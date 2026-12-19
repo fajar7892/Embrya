@@ -13,6 +13,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,24 +22,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
+import com.example.embrya.data.AppContainer
+import com.example.embrya.data.local.UserEntity
 import com.example.embrya.model.RiskLevel
 import com.example.embrya.ui.screens.BerandaIbuHamilScreen
 import com.example.embrya.ui.screens.CekKeluhanScreen
 import com.example.embrya.ui.screens.HasilAnalisisScreen
 import com.example.embrya.ui.screens.KontrolRutinScreen
-import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.TealPrimary
+import kotlinx.coroutines.flow.firstOrNull
 
 @Composable
 fun IbuHamilMainScreen(
+    appContainer: AppContainer,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTabItem by remember { mutableIntStateOf(0) }
     var currentRiskAnalysis by remember { mutableStateOf<RiskLevel?>(null) }
-    var lastEvaluatedRisk by remember { mutableStateOf(RiskLevel.GREEN) }
+    var currentUser by remember { mutableStateOf<UserEntity?>(null) }
+
+    LaunchedEffect(Unit) {
+        val userId = appContainer.sessionManager.currentUserIdFlow.firstOrNull()
+        if (userId != null) {
+            currentUser = appContainer.dao.getUserById(userId)
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -136,9 +146,8 @@ fun IbuHamilMainScreen(
             HasilAnalisisScreen(
                 riskLevel = currentRiskAnalysis!!,
                 onSaveSuccess = {
-                    lastEvaluatedRisk = currentRiskAnalysis!!
                     currentRiskAnalysis = null
-                    selectedTabItem = 2 // Buka riwayat / kontrol rutin
+                    selectedTabItem = 2
                 },
                 onBackClick = { currentRiskAnalysis = null },
                 modifier = screenModifier
@@ -146,11 +155,15 @@ fun IbuHamilMainScreen(
         } else {
             when (selectedTabItem) {
                 0 -> BerandaIbuHamilScreen(
+                    currentUser = currentUser,
+                    appContainer = appContainer,
                     onNavigateToCekKeluhan = { selectedTabItem = 1 },
                     onLogout = onLogout,
                     modifier = screenModifier
                 )
                 1 -> CekKeluhanScreen(
+                    currentUser = currentUser,
+                    appContainer = appContainer,
                     onAnalyzeResult = { evaluatedRisk, _ ->
                         currentRiskAnalysis = evaluatedRisk
                     },
@@ -158,18 +171,12 @@ fun IbuHamilMainScreen(
                     modifier = screenModifier
                 )
                 2 -> KontrolRutinScreen(
+                    currentUser = currentUser,
+                    appContainer = appContainer,
                     onProfileClick = onLogout,
                     modifier = screenModifier
                 )
             }
         }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 393, heightDp = 852)
-@Composable
-fun IbuHamilMainScreenPreview() {
-    EmbryaTheme {
-        IbuHamilMainScreen(onLogout = {})
     }
 }

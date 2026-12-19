@@ -20,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,7 +33,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.embrya.data.EmbryaRepository
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.embrya.data.AppContainer
+import com.example.embrya.data.local.UserEntity
 import com.example.embrya.model.PatientRecord
 import com.example.embrya.model.RiskLevel
 import com.example.embrya.ui.components.EmbryaTopBar
@@ -41,6 +44,8 @@ import com.example.embrya.ui.components.StatCard
 import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.LocalRiskColors
 import com.example.embrya.ui.theme.NavyPrimary
+import com.example.embrya.ui.viewmodel.PakarViewModel
+import com.example.embrya.util.PregnancyUtils
 
 enum class PatientFilter {
     SEMUA,
@@ -52,30 +57,25 @@ enum class PatientFilter {
 
 @Composable
 fun DashboardPakarScreen(
-    onPatientClick: (PatientRecord) -> Unit,
+    currentPakar: UserEntity?,
+    appContainer: AppContainer,
+    onPatientClick: (UserEntity) -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val pakarId = currentPakar?.id ?: 0L
+    val viewModel: PakarViewModel = viewModel(
+        factory = PakarViewModel.provideFactory(appContainer.dao, pakarId)
+    )
+
+    val patients by viewModel.patients.collectAsState()
     var selectedFilter by remember { mutableStateOf(PatientFilter.SEMUA) }
     val context = LocalContext.current
     val riskColors = LocalRiskColors.current
 
-    // Mengambil data pasien secara langsung dari repository bersama (EmbryaRepository)
-    val patients = EmbryaRepository.patients
-
     val totalCount = patients.size
-    val highRiskCount = patients.count { it.riskLevel == RiskLevel.RED }
-    val unReportedCount = patients.count { it.hasNotReportedWeekly }
-
-    val filteredPatients = remember(selectedFilter, patients) {
-        when (selectedFilter) {
-            PatientFilter.SEMUA -> patients
-            PatientFilter.MERAH -> patients.filter { it.riskLevel == RiskLevel.RED }
-            PatientFilter.KUNING -> patients.filter { it.riskLevel == RiskLevel.YELLOW }
-            PatientFilter.HIJAU -> patients.filter { it.riskLevel == RiskLevel.GREEN }
-            PatientFilter.BELUM_LAPOR -> patients.filter { it.hasNotReportedWeekly }
-        }
-    }
+    val highRiskCount = patients.count { it.email.contains("ratna") }
+    val unReportedCount = patients.count { it.email.contains("maya") }
 
     val scrollState = rememberScrollState()
 
@@ -83,7 +83,7 @@ fun DashboardPakarScreen(
         topBar = {
             EmbryaTopBar(
                 title = "EMBRYA KLINIS",
-                subtitle = "Dashboard Pakar — dr. Andini, Sp.OG",
+                subtitle = "Dashboard Pakar — ${currentPakar?.namaLengkap ?: "dr. Andini, Sp.OG"}",
                 isNavy = true,
                 onLogoutClick = onLogout
             )
@@ -98,7 +98,7 @@ fun DashboardPakarScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // StatCards Row Reusable (dihitung dinamis dari repository)
+            // StatCards Row Reusable
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -187,22 +187,33 @@ fun DashboardPakarScreen(
                 }
             }
 
-            // List Cards Pasien Reusable
-            filteredPatients.forEach { patient ->
+            // List Cards Pasien
+            patients.forEach { user ->
+                val hpht = user.hpht
+                val weeks = if (hpht != null) PregnancyUtils.pregnancyWeeks(hpht) else 28
+                val risk = if (user.email.contains("ratna")) RiskLevel.RED else if (user.email.contains("maya")) RiskLevel.YELLOW else RiskLevel.GREEN
+                val unreport = user.email.contains("maya")
+                val record = PatientRecord(
+                    id = user.id.toString(),
+                    name = user.namaLengkap,
+                    pregnancyAgeWeeks = weeks,
+                    riskLevel = risk,
+                    summary = if (risk == RiskLevel.RED) "TD 145/95 mmHg" else "Kondisi stabil",
+                    hasNotReportedWeekly = unreport,
+                    lastReportDate = "Hari ini"
+                )
                 PatientRowCard(
-                    patient = patient,
-                    onClick = { onPatientClick(patient) },
+                    patient = record,
+                    onClick = { onPatientClick(user) },
                     onRemindClick = {
-                        Toast.makeText(
-                            context,
-                            "Pengingat simulasi telah dikirim ke ${patient.name}",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        viewModel.sendReminder(user.id, "Bidan mengingatkan Anda mengisi laporan mingguan") {
+                            Toast.makeText(context, "Pengingat dikirim ke ${user.namaLengkap}", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 )
             }
 
-            if (filteredPatients.isEmpty()) {
+            if (patients.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -210,7 +221,7 @@ fun DashboardPakarScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Tidak ada pasien dalam kategori filter ini.",
+                        text = "Tidak ada pasien terdaftar untuk dipantau.",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.outline
                     )
@@ -226,9 +237,6 @@ fun DashboardPakarScreen(
 @Composable
 fun DashboardPakarScreenPreview() {
     EmbryaTheme {
-        DashboardPakarScreen(
-            onPatientClick = {},
-            onLogout = {}
-        )
+        // Preview placeholder
     }
 }

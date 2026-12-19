@@ -109,7 +109,7 @@ fun HasilAnalisisScreen(
                             val encodedMessage = URLEncoder.encode(message, "UTF-8")
                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=$encodedMessage"))
                             context.startActivity(intent)
-                        } catch (e: ActivityNotFoundException) {
+                        } catch (_: ActivityNotFoundException) {
                             Toast.makeText(context, "WhatsApp atau browser tidak ditemukan.", Toast.LENGTH_SHORT).show()
                         }
                     }
@@ -151,7 +151,7 @@ fun HasilAnalisisScreen(
                 shadowElevation = 8.dp,
                 color = MaterialTheme.colorScheme.surface
             ) {
-                androidx.compose.foundation.layout.Row(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
@@ -193,7 +193,7 @@ fun HasilAnalisisScreen(
             // Banner Utama Klasifikasi Risiko Reusable
             RiskBanner(level = riskLevel)
 
-            // Legenda 3 Tingkat Risiko
+            // Legenda 3 Tingkat Risiko (menggunakan Column dengan spacedBy agar tidak pecah huruf)
             EmbryaCard {
                 Text(
                     text = "Legenda Tingkat Risiko SPKK",
@@ -202,9 +202,9 @@ fun HasilAnalisisScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                androidx.compose.foundation.layout.Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     RiskBadge(level = RiskLevel.GREEN, customText = "Hijau = Aman")
                     RiskBadge(level = RiskLevel.YELLOW, customText = "Kuning = Waspada")
@@ -218,7 +218,7 @@ fun HasilAnalisisScreen(
                     containerColor = riskColors.yellowContainer.copy(alpha = 0.4f),
                     border = androidx.compose.foundation.BorderStroke(1.dp, riskColors.yellow)
                 ) {
-                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Top) {
+                    Row(verticalAlignment = Alignment.Top) {
                         Icon(
                             imageVector = Icons.Default.Warning,
                             contentDescription = "Peringatan Tren Waspada",
@@ -247,7 +247,7 @@ fun HasilAnalisisScreen(
                     containerColor = riskColors.redContainer.copy(alpha = 0.4f),
                     border = androidx.compose.foundation.BorderStroke(1.5.dp, riskColors.red)
                 ) {
-                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Top) {
+                    Row(verticalAlignment = Alignment.Top) {
                         Icon(
                             imageVector = Icons.Default.Error,
                             contentDescription = "Peringatan Tren Bahaya",
@@ -306,7 +306,7 @@ fun HasilAnalisisScreen(
             }
 
             // Disclaimer Simulasi
-            androidx.compose.foundation.layout.Row(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp),
@@ -338,7 +338,7 @@ private fun NumberedRecommendationItem(
     number: Int,
     text: String
 ) {
-    androidx.compose.foundation.layout.Row(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
@@ -378,5 +378,28 @@ fun HasilAnalisisScreenPreview() {
             onSaveSuccess = {},
             onBackClick = {}
         )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 320, fontScale = 1.5f)
+@Composable
+fun HasilAnalisisLegendNarrowPreview() {
+    EmbryaTheme {
+        EmbryaCard {
+            Text(
+                text = "Legenda Tingkat Risiko SPKK",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                RiskBadge(level = RiskLevel.GREEN, customText = "Hijau = Aman")
+                RiskBadge(level = RiskLevel.YELLOW, customText = "Kuning = Waspada")
+                RiskBadge(level = RiskLevel.RED, customText = "Merah = Darurat")
+            }
+        }
     }
 }

@@ -1,6 +1,12 @@
 package com.example.embrya.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,11 +25,13 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,14 +40,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.embrya.model.RiskLevel
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import com.example.embrya.ui.components.EmbryaCard
 import com.example.embrya.ui.components.EmbryaTopBar
 import com.example.embrya.ui.components.InfoDialog
@@ -50,6 +57,7 @@ import com.example.embrya.ui.components.SecondaryButton
 import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.LocalRiskColors
 import com.example.embrya.ui.theme.TealPrimary
+import java.net.URLEncoder
 
 @Composable
 fun HasilAnalisisScreen(
@@ -61,16 +69,59 @@ fun HasilAnalisisScreen(
     var showWaDialog by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
 
+    val context = LocalContext.current
     val riskColors = LocalRiskColors.current
     val scrollState = rememberScrollState()
 
     if (showWaDialog) {
-        InfoDialog(
-            title = "Simulasi Kontak WhatsApp Nakes",
-            onDismiss = { showWaDialog = false },
-            icon = Icons.AutoMirrored.Filled.Chat,
-            dismissText = "Buka WhatsApp (Simulasi wa.me)",
-            bodyText = "Ini adalah simulasi. Tidak ada data kesehatan yang dikirim ke pihak luar.\n\nDalam keadaan darurat (Risiko Merah/Kuning), jangan menunggu balasan pesan sebelum memeriksakan diri ke IGD terdekat."
+        // Dialog aksi ganda (Buka WhatsApp & Tutup) sesuai spec, memerlukan AlertDialog
+        AlertDialog(
+            onDismissRequest = { showWaDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Chat,
+                    contentDescription = "Ikon WhatsApp",
+                    tint = TealPrimary,
+                    modifier = Modifier.size(36.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "Simulasi Kontak WhatsApp",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    textAlign = TextAlign.Center
+                )
+            },
+            text = {
+                Text(
+                    text = "Ini simulasi. Tidak ada data kesehatan yang dikirim. Dalam keadaan darurat, jangan menunggu balasan sebelum ke IGD.",
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showWaDialog = false
+                        try {
+                            val message = "Halo, saya ingin berkonsultasi mengenai kondisi kehamilan saya."
+                            val encodedMessage = URLEncoder.encode(message, "UTF-8")
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=$encodedMessage"))
+                            context.startActivity(intent)
+                        } catch (e: ActivityNotFoundException) {
+                            Toast.makeText(context, "WhatsApp atau browser tidak ditemukan.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                ) {
+                    Text("Buka WhatsApp", fontWeight = FontWeight.Bold, color = TealPrimary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWaDialog = false }) {
+                    Text("Tutup", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         )
     }
 
@@ -100,7 +151,7 @@ fun HasilAnalisisScreen(
                 shadowElevation = 8.dp,
                 color = MaterialTheme.colorScheme.surface
             ) {
-                Row(
+                androidx.compose.foundation.layout.Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
@@ -151,7 +202,7 @@ fun HasilAnalisisScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(
+                androidx.compose.foundation.layout.Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -167,7 +218,7 @@ fun HasilAnalisisScreen(
                     containerColor = riskColors.yellowContainer.copy(alpha = 0.4f),
                     border = androidx.compose.foundation.BorderStroke(1.dp, riskColors.yellow)
                 ) {
-                    Row(verticalAlignment = Alignment.Top) {
+                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Top) {
                         Icon(
                             imageVector = Icons.Default.Warning,
                             contentDescription = "Peringatan Tren Waspada",
@@ -196,7 +247,7 @@ fun HasilAnalisisScreen(
                     containerColor = riskColors.redContainer.copy(alpha = 0.4f),
                     border = androidx.compose.foundation.BorderStroke(1.5.dp, riskColors.red)
                 ) {
-                    Row(verticalAlignment = Alignment.Top) {
+                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Top) {
                         Icon(
                             imageVector = Icons.Default.Error,
                             contentDescription = "Peringatan Tren Bahaya",
@@ -255,7 +306,7 @@ fun HasilAnalisisScreen(
             }
 
             // Disclaimer Simulasi
-            Row(
+            androidx.compose.foundation.layout.Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp),
@@ -287,7 +338,7 @@ private fun NumberedRecommendationItem(
     number: Int,
     text: String
 ) {
-    Row(
+    androidx.compose.foundation.layout.Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),

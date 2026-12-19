@@ -1,11 +1,18 @@
 package com.example.embrya.ui.screens
 
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,33 +28,44 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.example.embrya.model.RiskLevel
 import com.example.embrya.ui.components.EmbryaCard
 import com.example.embrya.ui.components.EmbryaTopBar
 import com.example.embrya.ui.components.InfoDialog
 import com.example.embrya.ui.components.PrimaryButton
 import com.example.embrya.ui.components.RiskBadge
+import com.example.embrya.ui.components.SecondaryButton
 import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.TealPrimary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 
 data class HistoryItem(
     val title: String,
@@ -60,17 +78,29 @@ data class HistoryItem(
     val notes: String
 )
 
+enum class PhotoFlowState {
+    AWAL,
+    PRATINJAU,
+    TERLAMPIR
+}
+
 @Composable
 fun KontrolRutinScreen(
     modifier: Modifier = Modifier,
     onBackClick: (() -> Unit)? = null,
     onProfileClick: (() -> Unit)? = null
 ) {
+    val context = LocalContext.current
+
     var weightInput by remember { mutableStateOf("64.5") }
     var hbInput by remember { mutableStateOf("11.4") }
     var bpInput by remember { mutableStateOf("118/76") }
 
-    var isPhotoAttached by remember { mutableStateOf(false) }
+    var photoFlowState by rememberSaveable { mutableStateOf(PhotoFlowState.AWAL) }
+    var currentPhotoUriString by rememberSaveable { mutableStateOf<String?>(null) }
+    var tempCameraUriString by rememberSaveable { mutableStateOf<String?>(null) }
+
+    var showSourceDialog by remember { mutableStateOf(false) }
     var showSavedDialog by remember { mutableStateOf(false) }
     var selectedHistoryDetail by remember { mutableStateOf<HistoryItem?>(null) }
 
@@ -111,10 +141,100 @@ fun KontrolRutinScreen(
 
     val scrollState = rememberScrollState()
 
+    // Galeri Launcher
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            currentPhotoUriString = uri.toString()
+            photoFlowState = PhotoFlowState.PRATINJAU
+        }
+    }
+
+    // Kamera Launcher
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uriStr = tempCameraUriString
+        if (success && uriStr != null) {
+            currentPhotoUriString = uriStr
+            photoFlowState = PhotoFlowState.PRATINJAU
+        } else {
+            // Bersihkan file cache jika batal/gagal
+            uriStr?.let {
+                try {
+                    context.contentResolver.delete(Uri.parse(it), null, null)
+                } catch (_: Exception) {}
+            }
+        }
+        tempCameraUriString = null
+    }
+
+    // Dialog Pilihan Sumber Foto (Kamera / Galeri)
+    if (showSourceDialog) {
+        AlertDialog(
+            onDismissRequest = { showSourceDialog = false },
+            title = {
+                Text(text = "Pilih Sumber Foto", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(text = "Ambil foto baru dari kamera atau pilih dari galeri perangkat.", fontSize = 13.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSourceDialog = false
+                        try {
+                            val photosDir = File(context.cacheDir, "photos").apply { mkdirs() }
+                            val photoFile = File.createTempFile("JPEG_", ".jpg", photosDir)
+                            val uri = FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.fileprovider",
+                                photoFile
+                            )
+                            tempCameraUriString = uri.toString()
+                            cameraLauncher.launch(uri)
+                        } catch (_: Exception) {}
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                ) {
+                    Text("Kamera", fontWeight = FontWeight.Bold, color = TealPrimary)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showSourceDialog = false
+                        galleryLauncher.launch(
+                            androidx.activity.result.PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                ) {
+                    Text("Galeri", fontWeight = FontWeight.Bold, color = TealPrimary)
+                }
+            }
+        )
+    }
+
     if (showSavedDialog) {
         InfoDialog(
             title = "Kontrol Disimpan",
-            onDismiss = { showSavedDialog = false },
+            onDismiss = {
+                showSavedDialog = false
+                // Bersihkan file cache setelah simpan selesai
+                currentPhotoUriString?.let {
+                    try {
+                        context.contentResolver.delete(Uri.parse(it), null, null)
+                    } catch (_: Exception) {}
+                }
+                currentPhotoUriString = null
+                photoFlowState = PhotoFlowState.AWAL
+            },
             icon = Icons.Default.CheckCircle,
             dismissText = "OK",
             bodyText = "Data kontrol pemeriksaan klinik/puskesmas berhasil dicatat ke dalam riwayat pemantauan."
@@ -237,7 +357,7 @@ fun KontrolRutinScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Foto Buku Kontrol / USG Upload Simulation
+                // Foto Buku Kontrol / USG dengan alur Awal -> Pratinjau -> Terlampir -> Ulang
                 Text(
                     text = "Foto Buku Kontrol / USG",
                     fontSize = 14.sp,
@@ -247,36 +367,126 @@ fun KontrolRutinScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { isPhotoAttached = !isPhotoAttached },
-                    color = if (isPhotoAttached) TealPrimary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    border = androidx.compose.foundation.BorderStroke(
-                        width = 1.dp,
-                        color = if (isPhotoAttached) TealPrimary else MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isPhotoAttached) Icons.Default.Image else Icons.Default.CameraAlt,
-                            contentDescription = "Lampiran Foto Buku Kontrol atau USG",
-                            tint = if (isPhotoAttached) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = if (isPhotoAttached) "Foto USG Terlampir (Ketuk untuk ganti)" else "Ambil Foto Buku KIA / USG (Kamera / Galeri)",
-                            fontSize = 13.sp,
-                            fontWeight = if (isPhotoAttached) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isPhotoAttached) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                when (photoFlowState) {
+                    PhotoFlowState.AWAL -> {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showSourceDialog = true },
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                androidx.compose.material3.Icon(
+                                    imageVector = Icons.Default.CameraAlt,
+                                    contentDescription = "Ikon Ambil Foto Kamera",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Ambil Foto Buku KIA / USG (Kamera / Galeri)",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    PhotoFlowState.PRATINJAU -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                                .padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Pratinjau Foto",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            
+                            // Pratinjau Gambar Decoded di Dispatchers.IO
+                            if (currentPhotoUriString != null) {
+                                DecodedCachedImage(
+                                    uriString = currentPhotoUriString!!,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(180.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                SecondaryButton(
+                                    text = "Ulangi",
+                                    onClick = {
+                                        currentPhotoUriString?.let {
+                                            try {
+                                                context.contentResolver.delete(Uri.parse(it), null, null)
+                                            } catch (_: Exception) {}
+                                        }
+                                        currentPhotoUriString = null
+                                        photoFlowState = PhotoFlowState.AWAL
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                PrimaryButton(
+                                    text = "Gunakan Foto",
+                                    onClick = {
+                                        photoFlowState = PhotoFlowState.TERLAMPIR
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                    PhotoFlowState.TERLAMPIR -> {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showSourceDialog = true },
+                            color = TealPrimary.copy(alpha = 0.08f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, TealPrimary),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                androidx.compose.material3.Icon(
+                                    imageVector = Icons.Default.Image,
+                                    contentDescription = "Ikon Foto Terlampir",
+                                    tint = TealPrimary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Foto Terlampir (Ketuk untuk ganti)",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TealPrimary
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -301,6 +511,7 @@ fun KontrolRutinScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .defaultMinSize(minHeight = 44.dp)
                             .padding(vertical = 4.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { selectedHistoryDetail = item },
@@ -312,7 +523,7 @@ fun KontrolRutinScreen(
                             modifier = Modifier.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
+                            androidx.compose.material3.Icon(
                                 imageVector = Icons.Default.Event,
                                 contentDescription = "Ikon Riwayat Kontrol",
                                 tint = TealPrimary,
@@ -352,6 +563,45 @@ fun KontrolRutinScreen(
             }
 
             Spacer(modifier = Modifier.height(80.dp))
+        }
+    }
+}
+
+@Composable
+private fun DecodedCachedImage(
+    uriString: String,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var bitmap by remember(uriString) { mutableStateOf<android.graphics.Bitmap?>(null) }
+
+    LaunchedEffect(uriString) {
+        withContext(Dispatchers.IO) {
+            try {
+                val uri = Uri.parse(uriString)
+                context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                    val options = BitmapFactory.Options().apply {
+                        inSampleSize = 2
+                    }
+                    bitmap = BitmapFactory.decodeStream(inputStream, null, options)
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap!!.asImageBitmap(),
+            contentDescription = "Pratinjau Foto Buku Kontrol atau USG",
+            modifier = modifier,
+            contentScale = ContentScale.Crop
+        )
+    } else {
+        Box(
+            modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Memuat gambar...", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

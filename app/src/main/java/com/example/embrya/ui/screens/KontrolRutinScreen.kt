@@ -1,6 +1,5 @@
 package com.example.embrya.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,14 +21,12 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -47,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.example.embrya.model.RiskLevel
 import com.example.embrya.ui.components.EmbryaCard
 import com.example.embrya.ui.components.EmbryaTopBar
+import com.example.embrya.ui.components.InfoDialog
 import com.example.embrya.ui.components.PrimaryButton
 import com.example.embrya.ui.components.RiskBadge
 import com.example.embrya.ui.theme.EmbryaTheme
@@ -115,67 +112,36 @@ fun KontrolRutinScreen(
     val scrollState = rememberScrollState()
 
     if (showSavedDialog) {
-        AlertDialog(
-            onDismissRequest = { showSavedDialog = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = "Tersimpan",
-                    tint = TealPrimary,
-                    modifier = Modifier.size(36.dp)
-                )
-            },
-            title = {
-                Text(
-                    text = "Kontrol Disimpan",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp
-                )
-            },
-            text = {
-                Text(
-                    text = "Data kontrol pemeriksaan klinik/puskesmas berhasil dicatat ke dalam riwayat pemantauan.",
-                    fontSize = 13.sp
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showSavedDialog = false }) {
-                    Text("OK", fontWeight = FontWeight.Bold, color = TealPrimary)
-                }
-            }
+        InfoDialog(
+            title = "Kontrol Disimpan",
+            onDismiss = { showSavedDialog = false },
+            icon = Icons.Default.CheckCircle,
+            dismissText = "OK",
+            bodyText = "Data kontrol pemeriksaan klinik/puskesmas berhasil dicatat ke dalam riwayat pemantauan."
         )
     }
 
     if (selectedHistoryDetail != null) {
         val detail = selectedHistoryDetail!!
-        AlertDialog(
-            onDismissRequest = { selectedHistoryDetail = null },
-            title = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = detail.title,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
-                    RiskBadge(level = detail.riskLevel)
-                }
-            },
-            text = {
+        InfoDialog(
+            title = detail.title,
+            onDismiss = { selectedHistoryDetail = null },
+            icon = Icons.Default.Event,
+            dismissText = "Tutup",
+            content = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(text = "Tanggal: ${detail.date}", fontSize = 13.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = "Tanggal: ${detail.date}", fontSize = 13.sp)
+                        RiskBadge(level = detail.riskLevel)
+                    }
                     Text(text = "Fasilitas: ${detail.location}", fontSize = 13.sp)
                     Text(text = "BB: ${detail.weight} · TD: ${detail.bp} · Hb: ${detail.hb}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(text = "Catatan: ${detail.notes}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { selectedHistoryDetail = null }) {
-                    Text("Tutup", fontWeight = FontWeight.Bold, color = TealPrimary)
                 }
             }
         )
@@ -300,7 +266,7 @@ fun KontrolRutinScreen(
                     ) {
                         Icon(
                             imageVector = if (isPhotoAttached) Icons.Default.Image else Icons.Default.CameraAlt,
-                            contentDescription = "Lampiran Foto",
+                            contentDescription = "Lampiran Foto Buku Kontrol atau USG",
                             tint = if (isPhotoAttached) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(24.dp)
                         )
@@ -348,7 +314,7 @@ fun KontrolRutinScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Event,
-                                contentDescription = "Riwayat",
+                                contentDescription = "Ikon Riwayat Kontrol",
                                 tint = TealPrimary,
                                 modifier = Modifier.size(22.dp)
                             )

@@ -148,7 +148,6 @@ fun IbuHamilMainScreen(
                 0 -> BerandaIbuHamilScreen(
                     onNavigateToCekKeluhan = { selectedTabItem = 1 },
                     onLogout = onLogout,
-                    lastRiskLevel = lastEvaluatedRisk,
                     modifier = screenModifier
                 )
                 1 -> CekKeluhanScreen(

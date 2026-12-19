@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.embrya.data.EmbryaRepository
 import com.example.embrya.model.RiskLevel
 import com.example.embrya.ui.components.EmbryaCard
 import com.example.embrya.ui.components.EmbryaTopBar
@@ -130,6 +131,17 @@ fun HasilAnalisisScreen(
             title = "Hasil Tersimpan",
             onDismiss = {
                 showSaveDialog = false
+                // Simpan hasil analisis ke EmbryaRepository agar Pakar dapat memeriksanya di dashboard
+                val summaryText = when (riskLevel) {
+                    RiskLevel.GREEN -> "Kondisi Aman — Tidak ada tanda bahaya tercatat."
+                    RiskLevel.YELLOW -> "Waspada — Terdeteksi gejala yang memerlukan perhatian."
+                    RiskLevel.RED -> "Darurat — Tanda bahaya kehamilan terdeteksi!"
+                }
+                EmbryaRepository.updatePatientReport(
+                    patientId = "1",
+                    riskLevel = riskLevel,
+                    summary = summaryText
+                )
                 onSaveSuccess()
             },
             icon = Icons.Default.Save,

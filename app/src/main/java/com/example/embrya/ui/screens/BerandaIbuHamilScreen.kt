@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.embrya.data.EmbryaRepository
 import com.example.embrya.model.RiskLevel
 import com.example.embrya.ui.components.EmbryaCard
 import com.example.embrya.ui.components.EmbryaTopBar
@@ -54,12 +55,15 @@ import com.example.embrya.ui.theme.TealPrimary
 fun BerandaIbuHamilScreen(
     onNavigateToCekKeluhan: () -> Unit,
     onLogout: () -> Unit,
-    modifier: Modifier = Modifier,
-    lastRiskLevel: RiskLevel = RiskLevel.GREEN
+    modifier: Modifier = Modifier
 ) {
     var showProfileDialog by remember { mutableStateOf(false) }
     var isSupplementTaken by remember { mutableStateOf(false) }
     var isWeeklyReportSent by remember { mutableStateOf(false) }
+
+    // Ambil data pasien Siti Aminah dari repository in-memory bersama
+    val sitiPatient = EmbryaRepository.patients.firstOrNull { it.id == "1" }
+    val lastRiskLevel = sitiPatient?.riskLevel ?: RiskLevel.GREEN
 
     val riskColors = LocalRiskColors.current
     val scrollState = rememberScrollState()
@@ -76,12 +80,12 @@ fun BerandaIbuHamilScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Nama: Ibu Siti Aminah",
+                        text = "Nama: ${sitiPatient?.name ?: "Ibu Siti Aminah"}",
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp
                     )
                     Text(
-                        text = "Usia Kehamilan: 28 Minggu (Trimester 3)",
+                        text = "Usia Kehamilan: ${sitiPatient?.pregnancyAgeWeeks ?: 28} Minggu (Trimester 3)",
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -113,8 +117,8 @@ fun BerandaIbuHamilScreen(
     Scaffold(
         topBar = {
             EmbryaTopBar(
-                title = "Halo, Ibu Siti (28 Mg)",
-                subtitle = "Usia Kehamilan: 28 Minggu",
+                title = "Halo, ${sitiPatient?.name?.substringAfter("Ibu ") ?: "Siti"} (${sitiPatient?.pregnancyAgeWeeks ?: 28} Mg)",
+                subtitle = "Usia Kehamilan: ${sitiPatient?.pregnancyAgeWeeks ?: 28} Minggu",
                 onProfileClick = { showProfileDialog = true }
             )
         },
@@ -158,17 +162,17 @@ fun BerandaIbuHamilScreen(
                     RiskLevel.GREEN -> Triple(
                         riskColors.greenContainer,
                         riskColors.green,
-                        "STATUS HARI INI: AMAN — Tidak ada tanda bahaya tercatat. Lanjutkan pemantauan harian."
+                        "STATUS HARI INI: AMAN — ${sitiPatient?.summary ?: "Tidak ada tanda bahaya tercatat"}."
                     )
                     RiskLevel.YELLOW -> Triple(
                         riskColors.yellowContainer,
                         riskColors.yellow,
-                        "STATUS HARI INI: WASPADA — Terdapat keluhan yang perlu diperhatikan. Pantau perubahan."
+                        "STATUS HARI INI: WASPADA — ${sitiPatient?.summary ?: "Terdapat keluhan yang perlu diperhatikan"}."
                     )
                     RiskLevel.RED -> Triple(
                         riskColors.redContainer,
                         riskColors.red,
-                        "STATUS HARI INI: DARURAT — Tanda bahaya terdeteksi! Segera periksakan ke IGD terdekat."
+                        "STATUS HARI INI: DARURAT — ${sitiPatient?.summary ?: "Tanda bahaya terdeteksi"}!"
                     )
                 }
 
@@ -316,7 +320,7 @@ fun BerandaIbuHamilScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = if (isWeeklyReportSent) "Rekap minggu ke-28 telah terkirim." else "Rekap minggu ke-28 belum dikirim",
+                    text = if (isWeeklyReportSent) "Rekap minggu ke-${sitiPatient?.pregnancyAgeWeeks ?: 28} telah terkirim ke Pakar & Puskesmas." else "Rekap minggu ke-${sitiPatient?.pregnancyAgeWeeks ?: 28} belum dikirim",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface
@@ -336,7 +340,14 @@ fun BerandaIbuHamilScreen(
                 if (!isWeeklyReportSent) {
                     PrimaryButton(
                         text = "Kirim Rekap Sekarang",
-                        onClick = { isWeeklyReportSent = true }
+                        onClick = {
+                            isWeeklyReportSent = true
+                            EmbryaRepository.updatePatientReport(
+                                patientId = "1",
+                                riskLevel = lastRiskLevel,
+                                summary = "Rekap mingguan terkirim (Stabil)"
+                            )
+                        }
                     )
                 } else {
                     Row(

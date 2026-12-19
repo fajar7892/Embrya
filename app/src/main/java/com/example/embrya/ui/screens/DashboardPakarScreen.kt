@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.embrya.data.EmbryaRepository
 import com.example.embrya.model.PatientRecord
 import com.example.embrya.model.RiskLevel
 import com.example.embrya.ui.components.EmbryaTopBar
@@ -59,66 +60,12 @@ fun DashboardPakarScreen(
     val context = LocalContext.current
     val riskColors = LocalRiskColors.current
 
-    val patients = remember {
-        listOf(
-            PatientRecord(
-                id = "1",
-                name = "Ibu Siti Aminah",
-                pregnancyAgeWeeks = 28,
-                riskLevel = RiskLevel.RED,
-                summary = "Pusing & bengkak wajah/jari",
-                hasNotReportedWeekly = false,
-                lastReportDate = "Hari ini, 08:30",
-                weightKg = 65.4f,
-                bpSystolic = 142,
-                bpDiastolic = 92,
-                hbGdl = 11.2f,
-                symptoms = listOf("Pusing hebat", "Pandangan kabur", "Bengkak wajah & jari")
-            ),
-            PatientRecord(
-                id = "2",
-                name = "Ibu Ratna Dewi",
-                pregnancyAgeWeeks = 34,
-                riskLevel = RiskLevel.RED,
-                summary = "TD 145/95 mmHg (Hipertensi Kehamilan)",
-                hasNotReportedWeekly = false,
-                lastReportDate = "Kemarin",
-                weightKg = 70.1f,
-                bpSystolic = 145,
-                bpDiastolic = 95,
-                hbGdl = 10.8f,
-                symptoms = listOf("Tekanan darah tinggi", "Lemas berat")
-            ),
-            PatientRecord(
-                id = "3",
-                name = "Ibu Maya Putri",
-                pregnancyAgeWeeks = 22,
-                riskLevel = RiskLevel.YELLOW,
-                summary = "Mual berulang & lemas",
-                hasNotReportedWeekly = true,
-                lastReportDate = "5 hari lalu",
-                weightKg = 58.2f,
-                bpSystolic = 112,
-                bpDiastolic = 74,
-                hbGdl = 11.5f,
-                symptoms = listOf("Mual muntah berlebih")
-            ),
-            PatientRecord(
-                id = "4",
-                name = "Ibu Nurul Hidayah",
-                pregnancyAgeWeeks = 19,
-                riskLevel = RiskLevel.GREEN,
-                summary = "Kondisi stabil, pemeriksaan normal",
-                hasNotReportedWeekly = false,
-                lastReportDate = "Hari ini",
-                weightKg = 55.0f,
-                bpSystolic = 118,
-                bpDiastolic = 76,
-                hbGdl = 12.1f,
-                symptoms = emptyList()
-            )
-        )
-    }
+    // Mengambil data pasien secara langsung dari repository bersama (EmbryaRepository)
+    val patients = EmbryaRepository.patients
+
+    val totalCount = patients.size
+    val highRiskCount = patients.count { it.riskLevel == RiskLevel.RED }
+    val unReportedCount = patients.count { it.hasNotReportedWeekly }
 
     val filteredPatients = remember(selectedFilter, patients) {
         when (selectedFilter) {
@@ -151,14 +98,14 @@ fun DashboardPakarScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // StatCards Row Reusable
+            // StatCards Row Reusable (dihitung dinamis dari repository)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 StatCard(
                     title = "Total Dipantau",
-                    value = "24",
+                    value = totalCount.toString(),
                     subtitle = "Pasien aktif",
                     containerColor = NavyPrimary.copy(alpha = 0.08f),
                     contentColor = NavyPrimary,
@@ -166,7 +113,7 @@ fun DashboardPakarScreen(
                 )
                 StatCard(
                     title = "Risiko Tinggi",
-                    value = "2",
+                    value = highRiskCount.toString(),
                     subtitle = "Perlu tindakan",
                     containerColor = riskColors.redContainer,
                     contentColor = riskColors.red,
@@ -174,7 +121,7 @@ fun DashboardPakarScreen(
                 )
                 StatCard(
                     title = "Belum Lapor",
-                    value = "3",
+                    value = unReportedCount.toString(),
                     subtitle = "Minggu ini",
                     containerColor = riskColors.yellowContainer,
                     contentColor = riskColors.yellow,

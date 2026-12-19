@@ -16,6 +16,16 @@ import com.example.embrya.ui.navigation.PakarMainScreen
 import com.example.embrya.ui.screens.LoginScreen
 import com.example.embrya.ui.screens.UserRole
 import com.example.embrya.ui.theme.EmbryaTheme
+import kotlinx.serialization.Serializable
+
+@Serializable
+object Login
+
+@Serializable
+object IbuHamilMain
+
+@Serializable
+object PakarMain
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,37 +45,37 @@ fun EmbryaApp(modifier: Modifier = Modifier) {
 
     NavHost(
         navController = navController,
-        startDestination = "login",
+        startDestination = Login,
         modifier = modifier.fillMaxSize()
     ) {
-        composable("login") {
+        composable<Login> {
             LoginScreen(
                 onLoginSuccess = { role ->
                     when (role) {
-                        UserRole.IBU_HAMIL -> navController.navigate("ibu_hamil_main") {
-                            popUpTo("login") { inclusive = true }
+                        UserRole.IBU_HAMIL -> navController.navigate(IbuHamilMain) {
+                            popUpTo(Login) { inclusive = true }
                         }
-                        UserRole.PAKAR -> navController.navigate("pakar_main") {
-                            popUpTo("login") { inclusive = true }
+                        UserRole.PAKAR -> navController.navigate(PakarMain) {
+                            popUpTo(Login) { inclusive = true }
                         }
                     }
                 }
             )
         }
-        composable("ibu_hamil_main") {
+        composable<IbuHamilMain> {
             IbuHamilMainScreen(
                 onLogout = {
-                    navController.navigate("login") {
-                        popUpTo("ibu_hamil_main") { inclusive = true }
+                    navController.navigate(Login) {
+                        popUpTo(IbuHamilMain) { inclusive = true }
                     }
                 }
             )
         }
-        composable("pakar_main") {
+        composable<PakarMain> {
             PakarMainScreen(
                 onLogout = {
-                    navController.navigate("login") {
-                        popUpTo("pakar_main") { inclusive = true }
+                    navController.navigate(Login) {
+                        popUpTo(PakarMain) { inclusive = true }
                     }
                 }
             )

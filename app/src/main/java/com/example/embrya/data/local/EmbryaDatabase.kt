@@ -67,7 +67,7 @@ suspend fun seedDatabase(dao: EmbryaDao) {
                     passwordHash = hashPakar,
                     salt = saltPakar,
                     noWhatsApp = "6281234567890"
-                }
+                )
             )
         }
 

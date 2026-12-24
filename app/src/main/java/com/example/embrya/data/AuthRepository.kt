@@ -3,6 +3,7 @@ package com.example.embrya.data
 import com.example.embrya.data.local.EmbryaDao
 import com.example.embrya.data.local.UserEntity
 import com.example.embrya.util.PasswordHasher
+import com.example.embrya.util.AuthValidator
 
 class AuthRepository(private val dao: EmbryaDao) {
 
@@ -15,11 +16,12 @@ class AuthRepository(private val dao: EmbryaDao) {
         hpht: Long? = null,
         pakarId: Long? = null
     ): Result<Long> {
-        if (namaLengkap.isBlank()) return Result.failure(Exception("Nama lengkap tidak boleh kosong"))
-        if (!email.contains("@") || !email.contains(".")) return Result.failure(Exception("Format email tidak valid"))
-        if (password.length < 8) return Result.failure(Exception("Kata sandi minimal 8 karakter"))
+        val cleanEmail = AuthValidator.normalizeEmail(email)
+        AuthValidator.validateRegistration(namaLengkap, cleanEmail, password)?.let {
+            return Result.failure(Exception(it))
+        }
 
-        val existing = dao.getUserByEmail(email)
+        val existing = dao.getUserByEmail(cleanEmail)
         if (existing != null) {
             return Result.failure(Exception("Email sudah terdaftar"))
         }
@@ -30,7 +32,7 @@ class AuthRepository(private val dao: EmbryaDao) {
         val user = UserEntity(
             role = role,
             namaLengkap = namaLengkap.trim(),
-            email = email.trim().lowercase(),
+            email = cleanEmail,
             passwordHash = hash,
             salt = salt,
             noWhatsApp = noWhatsApp,
@@ -44,7 +46,7 @@ class AuthRepository(private val dao: EmbryaDao) {
 
     suspend fun login(email: String, password: String): Result<UserEntity> {
         val genericError = Exception("Email atau kata sandi salah")
-        val user = dao.getUserByEmail(email.trim().lowercase()) ?: return Result.failure(genericError)
+        val user = dao.getUserByEmail(AuthValidator.normalizeEmail(email)) ?: return Result.failure(genericError)
 
         val isValid = PasswordHasher.verifyPassword(password, user.salt, user.passwordHash)
         if (!isValid) {

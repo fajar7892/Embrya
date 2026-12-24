@@ -1,29 +1,41 @@
 package com.example.embrya.util
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AuthValidationTest {
 
+    private fun validate(
+        email: String = "siti@email.com",
+        password: String = "password123",
+        nama: String = "Siti"
+    ) = AuthValidator.validateRegistration(nama, email, password)
+
     @Test
-    fun emailValidation_validEmail_returnsTrue() {
-        val email = "siti.aminah@email.com"
-        val isValid = email.contains("@") && email.contains(".")
-        assertTrue(isValid)
+    fun validData_returnsNull() {
+        assertNull(validate())
     }
 
     @Test
-    fun passwordValidation_min8Chars_returnsTrue() {
-        val pass = "password123"
-        val isValid = pass.length >= 8
-        assertTrue(isValid)
+    fun invalidEmail_returnsError() {
+        listOf("siti", "@.", "siti@email", "si ti@email.com").forEach {
+            assertEquals("Format email tidak valid", validate(email = it))
+        }
     }
 
     @Test
-    fun passwordValidation_shortPassword_returnsFalse() {
-        val pass = "short"
-        val isValid = pass.length >= 8
-        assertFalse(isValid)
+    fun shortPassword_returnsError() {
+        assertEquals("Kata sandi minimal 8 karakter", validate(password = "1234567"))
+    }
+
+    @Test
+    fun blankName_returnsError() {
+        assertEquals("Nama lengkap tidak boleh kosong", validate(nama = "  "))
+    }
+
+    @Test
+    fun normalizeEmail_trimsAndLowercases() {
+        assertEquals("siti@email.com", AuthValidator.normalizeEmail("  Siti@Email.COM "))
     }
 }

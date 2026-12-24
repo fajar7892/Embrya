@@ -75,7 +75,7 @@ suspend fun seedDatabase(dao: EmbryaDao) {
     val todayEpoch = System.currentTimeMillis() / 86400000L
 
     // Patient 1: Siti Aminah (28 Mg, HPHT = today - (28 * 7))
-    val hphtSiti = todayEpoch - (28 * 7)
+    val hphtSiti = todayEpoch - (28 * 7).toLong()
     val sitiId = dao.getUserByEmail("siti.aminah@email.com")?.id
         ?: dao.insertUser(
             run {
@@ -97,7 +97,7 @@ suspend fun seedDatabase(dao: EmbryaDao) {
             dao.insertDailyCheck(
                 DailyCheckEntity(
                     userId = sitiId,
-                    tanggal = todayEpoch - i,
+                    tanggal = todayEpoch - i.toLong(),
                     mingguKehamilan = 28,
                     gejala = emptyList(),
                     minumSuplemen = true,
@@ -107,13 +107,13 @@ suspend fun seedDatabase(dao: EmbryaDao) {
                     sistolik = 118,
                     diastolik = 76,
                     risiko = "GREEN"
-                }
+                )
             )
         }
     }
 
     // Patient 2: Ratna Dewi (34 Mg, Red risk due to high BP)
-    val hphtRatna = todayEpoch - (34 * 7)
+    val hphtRatna = todayEpoch - (34 * 7).toLong()
     val ratnaId = dao.getUserByEmail("ratna.dewi@email.com")?.id
         ?: dao.insertUser(
             run {
@@ -149,7 +149,7 @@ suspend fun seedDatabase(dao: EmbryaDao) {
     }
 
     // Patient 3: Maya Putri (22 Mg, Yellow risk, 1 unreported weekly recap)
-    val hphtMaya = todayEpoch - (22 * 7)
+    val hphtMaya = todayEpoch - (22 * 7).toLong()
     val mayaId = dao.getUserByEmail("maya.putri@email.com")?.id
         ?: dao.insertUser(
             run {
@@ -194,7 +194,7 @@ suspend fun seedDatabase(dao: EmbryaDao) {
     }
 
     // Patient 4: Nurul Hidayah (19 Mg, Green)
-    val hphtNurul = todayEpoch - (19 * 7)
+    val hphtNurul = todayEpoch - (19 * 7).toLong()
     val nurulId = dao.getUserByEmail("nurul.hidayah@email.com")?.id
         ?: dao.insertUser(
             run {

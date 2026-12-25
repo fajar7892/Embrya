@@ -2,8 +2,8 @@ package com.example.embrya.data
 
 import com.example.embrya.data.local.EmbryaDao
 import com.example.embrya.data.local.UserEntity
-import com.example.embrya.util.PasswordHasher
 import com.example.embrya.util.AuthValidator
+import com.example.embrya.util.PasswordHasher
 
 class AuthRepository(private val dao: EmbryaDao) {
 

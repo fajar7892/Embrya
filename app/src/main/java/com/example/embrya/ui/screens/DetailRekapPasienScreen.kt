@@ -47,8 +47,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.embrya.data.AppContainer
+import com.example.embrya.data.local.DailyCheckEntity
 import com.example.embrya.data.local.PhotoAttachmentEntity
 import com.example.embrya.data.local.UserEntity
+import com.example.embrya.data.local.WeeklyRecapEntity
 import com.example.embrya.model.RiskLevel
 import com.example.embrya.ui.components.EmbryaCard
 import com.example.embrya.ui.components.EmbryaTopBar
@@ -72,6 +74,8 @@ fun DetailRekapPasienScreen(
     var feedbackText by remember { mutableStateOf("") }
     var selectedPhotoZoom by remember { mutableStateOf<PhotoAttachmentEntity?>(null) }
     var patientPhotos by remember { mutableStateOf<List<PhotoAttachmentEntity>>(emptyList()) }
+    var dailyChecks by remember { mutableStateOf<List<DailyCheckEntity>>(emptyList()) }
+    var weeklyRecaps by remember { mutableStateOf<List<WeeklyRecapEntity>>(emptyList()) }
 
     val pakarId = patientUser.pakarId ?: 0L
     val viewModel: PakarViewModel = viewModel(
@@ -84,11 +88,20 @@ fun DetailRekapPasienScreen(
 
     LaunchedEffect(patientUser.id) {
         patientPhotos = appContainer.dao.getPhotosForUser(patientUser.id)
+        dailyChecks = appContainer.dao.getDailyChecksForUser(patientUser.id)
+        weeklyRecaps = appContainer.dao.getAllWeeklyRecaps(patientUser.id)
     }
 
     val hpht = patientUser.hpht
     val weeks = if (hpht != null) PregnancyUtils.pregnancyWeeks(hpht) else 28
-    val riskLevel = if (patientUser.email.contains("ratna")) RiskLevel.RED else RiskLevel.GREEN
+    val latestCheck = dailyChecks.firstOrNull()
+    val riskLevel = when (latestCheck?.risiko) {
+        "RED" -> RiskLevel.RED
+        "YELLOW" -> RiskLevel.YELLOW
+        else -> RiskLevel.GREEN
+    }
+
+    val isAuthorized = patientUser.pakarId == null || patientUser.pakarId == pakarId
 
     if (selectedPhotoZoom != null) {
         val photo = selectedPhotoZoom!!
@@ -135,36 +148,55 @@ fun DetailRekapPasienScreen(
             )
         },
         bottomBar = {
-            Surface(
-                shadowElevation = 8.dp,
-                color = MaterialTheme.colorScheme.surface
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
+            if (isAuthorized) {
+                Surface(
+                    shadowElevation = 8.dp,
+                    color = MaterialTheme.colorScheme.surface
                 ) {
-                    PrimaryButton(
-                        text = "Kirim Instruksi Medis",
-                        onClick = {
-                            if (feedbackText.isNotBlank()) {
-                                viewModel.sendInstruksiMedis(patientUser.id, feedbackText) {
-                                    Toast.makeText(
-                                        context,
-                                        "Instruksi terkirim ke pasien.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                    feedbackText = ""
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        PrimaryButton(
+                            text = "Kirim Instruksi Medis",
+                            onClick = {
+                                if (feedbackText.isNotBlank()) {
+                                    viewModel.sendInstruksiMedis(patientUser.id, feedbackText) {
+                                        Toast.makeText(
+                                            context,
+                                            "Instruksi terkirim ke pasien.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                        feedbackText = ""
+                                    }
                                 }
-                            }
-                        },
-                        containerColor = NavyPrimary
-                    )
+                            },
+                            containerColor = NavyPrimary
+                        )
+                    }
                 }
             }
         },
         modifier = modifier
     ) { innerPadding ->
+        if (!isAuthorized) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Akses ditolak: Pasien ini bukan wewenang pakar Anda.",
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            return@Scaffold
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -180,7 +212,7 @@ fun DetailRekapPasienScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = patientUser.namaLengkap,
                             fontSize = 18.sp,
@@ -202,16 +234,19 @@ fun DetailRekapPasienScreen(
                 }
             }
 
-            // Grafik Tren Berat Badan & Tekanan Darah (Canvas Compose)
+            // Grafik Tren Kesehatan Dinamis (Room Data)
             EmbryaCard {
                 Text(
-                    text = "Grafik Tren Kesehatan (4 Minggu Terakhir)",
+                    text = "Grafik Tren Kesehatan (Riwayat Pemeriksaan)",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Ringkasan: 65.4 kg · 118/76 mmHg",
+                    text = if (latestCheck != null)
+                        "Terbaru: ${latestCheck.beratBadanKg ?: 0f} kg · ${latestCheck.sistolik ?: 0}/${latestCheck.diastolik ?: 0} mmHg"
+                    else
+                        "Belum ada data pemeriksaan",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = NavyPrimary
@@ -220,6 +255,7 @@ fun DetailRekapPasienScreen(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 TrendCanvasChart(
+                    dailyChecks = dailyChecks,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(160.dp)
@@ -255,10 +291,10 @@ fun DetailRekapPasienScreen(
                 }
             }
 
-            // Keluhan Harian (7 Hari Terakhir)
+            // Keluhan Harian / Riwayat Pemeriksaan dari Room
             EmbryaCard {
                 Text(
-                    text = "Keluhan Harian (7 Hari Terakhir)",
+                    text = "Riwayat Pemeriksaan Harian",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -266,8 +302,103 @@ fun DetailRekapPasienScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                SymptomHistoryRow("Hari Ini", "Pemeriksaan rutin mandiri", RiskLevel.GREEN)
-                SymptomHistoryRow("Kemarin", "Kondisi stabil", RiskLevel.GREEN)
+                if (dailyChecks.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Belum ada riwayat pemeriksaan harian dari pasien.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                } else {
+                    dailyChecks.take(7).forEach { check ->
+                        val checkRisk = when (check.risiko) {
+                            "RED" -> RiskLevel.RED
+                            "YELLOW" -> RiskLevel.YELLOW
+                            else -> RiskLevel.GREEN
+                        }
+                        val symptomText = if (check.gejala.isNotEmpty()) check.gejala.joinToString(", ") else check.catatan.ifBlank { "Pemeriksaan rutin mandiri" }
+                        SymptomHistoryRow(
+                            dateText = "Minggu ke-${check.mingguKehamilan} (Hari ke-${check.tanggal})",
+                            symptomText = symptomText,
+                            riskLevel = checkRisk
+                        )
+                    }
+                }
+            }
+
+            // Rekap Mingguan Pasien dari Room
+            EmbryaCard {
+                Text(
+                    text = "Rekap Mingguan Pasien",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (weeklyRecaps.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Belum ada rekap mingguan yang dikirim oleh pasien.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                } else {
+                    weeklyRecaps.forEach { recap ->
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "Minggu Ke-${recap.mingguKe}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Status: ${recap.status}",
+                                        fontSize = 11.sp,
+                                        color = if (recap.status == "TERKIRIM") TealPrimary else riskColors.yellow
+                                    )
+                                }
+                                Surface(
+                                    color = if (recap.status == "TERKIRIM") TealPrimary.copy(alpha = 0.1f) else riskColors.yellowContainer,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = recap.status,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (recap.status == "TERKIRIM") TealPrimary else riskColors.yellow,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // Lampiran Foto Lab / USG Dari Database
@@ -287,11 +418,18 @@ fun DetailRekapPasienScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 if (patientPhotos.isEmpty()) {
-                    Text(
-                        text = "Belum ada lampiran foto dari pasien.",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.outline
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Belum ada lampiran foto dari pasien.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
                 } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -318,7 +456,7 @@ fun DetailRekapPasienScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Tulis instruksi medis untuk pasien.",
+                    text = "Tulis instruksi medis untuk pasien (akan disimpan ke database).",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -342,8 +480,20 @@ fun DetailRekapPasienScreen(
 }
 
 @Composable
-private fun TrendCanvasChart(modifier: Modifier = Modifier) {
+private fun TrendCanvasChart(
+    dailyChecks: List<DailyCheckEntity>,
+    modifier: Modifier = Modifier
+) {
     val riskColors = LocalRiskColors.current
+    if (dailyChecks.isEmpty()) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Text(text = "Belum ada data pemeriksaan harian", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+        }
+        return
+    }
+
+    val sortedChecks = dailyChecks.sortedBy { it.tanggal }
+
     Canvas(modifier = modifier) {
         val width = size.width
         val height = size.height
@@ -358,43 +508,56 @@ private fun TrendCanvasChart(modifier: Modifier = Modifier) {
             )
         }
 
-        val weightPoints = listOf(
-            Offset(0f, height * 0.75f),
-            Offset(width * 0.33f, height * 0.65f),
-            Offset(width * 0.66f, height * 0.55f),
-            Offset(width, height * 0.45f)
-        )
-
-        val weightPath = Path().apply {
-            moveTo(weightPoints[0].x, weightPoints[0].y)
-            weightPoints.forEach { lineTo(it.x, it.y) }
+        if (sortedChecks.size == 1) {
+            val cx = width / 2f
+            val cy = height / 2f
+            drawCircle(color = TealPrimary, radius = 6.dp.toPx(), center = Offset(cx, cy))
+            return@Canvas
         }
 
-        drawPath(
-            path = weightPath,
-            color = TealPrimary,
-            style = Stroke(width = 3.dp.toPx())
-        )
-        weightPoints.forEach { drawCircle(color = TealPrimary, radius = 5.dp.toPx(), center = it) }
+        val maxWeight = sortedChecks.maxOfOrNull { it.beratBadanKg ?: 70f } ?: 70f
+        val minWeight = sortedChecks.minOfOrNull { it.beratBadanKg ?: 50f } ?: 50f
+        val weightRange = if (maxWeight == minWeight) 10f else (maxWeight - minWeight)
 
-        val bpPoints = listOf(
-            Offset(0f, height * 0.6f),
-            Offset(width * 0.33f, height * 0.5f),
-            Offset(width * 0.66f, height * 0.35f),
-            Offset(width, height * 0.2f)
-        )
-
-        val bpPath = Path().apply {
-            moveTo(bpPoints[0].x, bpPoints[0].y)
-            bpPoints.forEach { lineTo(it.x, it.y) }
+        val weightPoints = sortedChecks.mapIndexed { index, check ->
+            val x = (index.toFloat() / (sortedChecks.size - 1).coerceAtLeast(1)) * width
+            val weight = check.beratBadanKg ?: minWeight
+            val y = height - ((weight - minWeight) / weightRange * (height * 0.8f) + height * 0.1f)
+            Offset(x, y)
         }
 
-        drawPath(
-            path = bpPath,
-            color = riskColors.red,
-            style = Stroke(width = 3.dp.toPx())
-        )
-        bpPoints.forEach { drawCircle(color = riskColors.red, radius = 5.dp.toPx(), center = it) }
+        if (weightPoints.size > 1) {
+            val weightPath = Path().apply {
+                moveTo(weightPoints[0].x, weightPoints[0].y)
+                weightPoints.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            drawPath(
+                path = weightPath,
+                color = TealPrimary,
+                style = Stroke(width = 3.dp.toPx())
+            )
+        }
+        weightPoints.forEach { drawCircle(color = TealPrimary, radius = 4.dp.toPx(), center = it) }
+
+        val bpPoints = sortedChecks.mapIndexed { index, check ->
+            val x = (index.toFloat() / (sortedChecks.size - 1).coerceAtLeast(1)) * width
+            val systolic = check.sistolik?.toFloat() ?: 120f
+            val y = height - ((systolic - 80f) / 80f * (height * 0.8f) + height * 0.1f).coerceIn(0f, height)
+            Offset(x, y)
+        }
+
+        if (bpPoints.size > 1) {
+            val bpPath = Path().apply {
+                moveTo(bpPoints[0].x, bpPoints[0].y)
+                bpPoints.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            drawPath(
+                path = bpPath,
+                color = riskColors.red,
+                style = Stroke(width = 3.dp.toPx())
+            )
+        }
+        bpPoints.forEach { drawCircle(color = riskColors.red, radius = 4.dp.toPx(), center = it) }
     }
 }
 
@@ -416,10 +579,11 @@ private fun SymptomHistoryRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(text = dateText, fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
                 Text(text = symptomText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             }
+            Spacer(modifier = Modifier.width(8.dp))
             RiskBadge(level = riskLevel)
         }
     }

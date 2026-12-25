@@ -20,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +37,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.embrya.data.AppContainer
 import com.example.embrya.data.local.UserEntity
-import com.example.embrya.model.PatientRecord
 import com.example.embrya.model.RiskLevel
 import com.example.embrya.ui.components.EmbryaTopBar
 import com.example.embrya.ui.components.PatientRowCard
@@ -45,7 +45,6 @@ import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.LocalRiskColors
 import com.example.embrya.ui.theme.NavyPrimary
 import com.example.embrya.ui.viewmodel.PakarViewModel
-import com.example.embrya.util.PregnancyUtils
 
 enum class PatientFilter {
     SEMUA,
@@ -68,14 +67,30 @@ fun DashboardPakarScreen(
         factory = PakarViewModel.provideFactory(appContainer.dao, pakarId)
     )
 
-    val patients by viewModel.patients.collectAsState()
+    LaunchedEffect(pakarId) {
+        if (pakarId > 0L) {
+            viewModel.loadPatients(pakarId)
+        }
+    }
+
+    val patientItems by viewModel.patientItems.collectAsState()
     var selectedFilter by remember { mutableStateOf(PatientFilter.SEMUA) }
     val context = LocalContext.current
     val riskColors = LocalRiskColors.current
 
-    val totalCount = patients.size
-    val highRiskCount = patients.count { it.email.contains("ratna") }
-    val unReportedCount = patients.count { it.email.contains("maya") }
+    val totalCount = patientItems.size
+    val highRiskCount = patientItems.count { it.record.riskLevel == RiskLevel.RED }
+    val unReportedCount = patientItems.count { it.record.hasNotReportedWeekly }
+
+    val filteredItems = remember(patientItems, selectedFilter) {
+        when (selectedFilter) {
+            PatientFilter.SEMUA -> patientItems
+            PatientFilter.MERAH -> patientItems.filter { it.record.riskLevel == RiskLevel.RED }
+            PatientFilter.KUNING -> patientItems.filter { it.record.riskLevel == RiskLevel.YELLOW }
+            PatientFilter.HIJAU -> patientItems.filter { it.record.riskLevel == RiskLevel.GREEN }
+            PatientFilter.BELUM_LAPOR -> patientItems.filter { it.record.hasNotReportedWeekly }
+        }
+    }
 
     val scrollState = rememberScrollState()
 
@@ -98,7 +113,7 @@ fun DashboardPakarScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // StatCards Row Reusable
+            // StatCards Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -188,32 +203,19 @@ fun DashboardPakarScreen(
             }
 
             // List Cards Pasien
-            patients.forEach { user ->
-                val hpht = user.hpht
-                val weeks = if (hpht != null) PregnancyUtils.pregnancyWeeks(hpht) else 28
-                val risk = if (user.email.contains("ratna")) RiskLevel.RED else if (user.email.contains("maya")) RiskLevel.YELLOW else RiskLevel.GREEN
-                val unreport = user.email.contains("maya")
-                val record = PatientRecord(
-                    id = user.id.toString(),
-                    name = user.namaLengkap,
-                    pregnancyAgeWeeks = weeks,
-                    riskLevel = risk,
-                    summary = if (risk == RiskLevel.RED) "TD 145/95 mmHg" else "Kondisi stabil",
-                    hasNotReportedWeekly = unreport,
-                    lastReportDate = "Hari ini"
-                )
+            filteredItems.forEach { item ->
                 PatientRowCard(
-                    patient = record,
-                    onClick = { onPatientClick(user) },
+                    patient = item.record,
+                    onClick = { onPatientClick(item.user) },
                     onRemindClick = {
-                        viewModel.sendReminder(user.id, "Bidan mengingatkan Anda mengisi laporan mingguan") {
-                            Toast.makeText(context, "Pengingat dikirim ke ${user.namaLengkap}", Toast.LENGTH_SHORT).show()
+                        viewModel.sendReminder(item.user.id, "Bidan mengingatkan Anda mengisi laporan mingguan") {
+                            Toast.makeText(context, "Pengingat dikirim ke ${item.user.namaLengkap}", Toast.LENGTH_SHORT).show()
                         }
                     }
                 )
             }
 
-            if (patients.isEmpty()) {
+            if (filteredItems.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -221,7 +223,10 @@ fun DashboardPakarScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Tidak ada pasien terdaftar untuk dipantau.",
+                        text = if (patientItems.isEmpty())
+                            "Belum ada pasien terdaftar untuk dipantau."
+                        else
+                            "Tidak ada pasien dalam kategori filter ini.",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.outline
                     )
@@ -236,7 +241,10 @@ fun DashboardPakarScreen(
 @Preview(showBackground = true, widthDp = 393, heightDp = 852)
 @Composable
 fun DashboardPakarScreenPreview() {
-    EmbryaTheme {
-        // Preview placeholder
-    }
+    EmbryaToolingPlaceholder()
+}
+
+@Composable
+fun EmbryaToolingPlaceholder() {
+    // Placeholder
 }

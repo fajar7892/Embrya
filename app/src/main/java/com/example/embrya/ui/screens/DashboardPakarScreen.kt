@@ -65,6 +65,7 @@ fun DashboardPakarScreen(
 ) {
     val pakarId = currentPakar?.id ?: 0L
     val viewModel: PakarViewModel = viewModel(
+        key = "pakar-$pakarId",
         factory = PakarViewModel.provideFactory(appContainer.dao, pakarId)
     )
 
@@ -74,8 +75,18 @@ fun DashboardPakarScreen(
     val riskColors = LocalRiskColors.current
 
     val totalCount = patients.size
-    val highRiskCount = patients.count { it.email.contains("ratna") }
-    val unReportedCount = patients.count { it.email.contains("maya") }
+    val highRiskCount = patients.count { it.latestDailyCheck?.risiko == "RED" }
+    val unReportedCount = patients.count { it.latestWeeklyRecap == null || it.latestWeeklyRecap?.status == "BELUM_DIKIRIM" }
+
+    val filteredPatients = remember(patients, selectedFilter) {
+        when (selectedFilter) {
+            PatientFilter.SEMUA -> patients
+            PatientFilter.MERAH -> patients.filter { it.latestDailyCheck?.risiko == "RED" }
+            PatientFilter.KUNING -> patients.filter { it.latestDailyCheck?.risiko == "YELLOW" }
+            PatientFilter.HIJAU -> patients.filter { it.latestDailyCheck?.risiko == "GREEN" || it.latestDailyCheck == null }
+            PatientFilter.BELUM_LAPOR -> patients.filter { it.latestWeeklyRecap == null || it.latestWeeklyRecap?.status == "BELUM_DIKIRIM" }
+        }
+    }
 
     val scrollState = rememberScrollState()
 
@@ -188,19 +199,46 @@ fun DashboardPakarScreen(
             }
 
             // List Cards Pasien
-            patients.forEach { user ->
+            filteredPatients.forEach { item ->
+                val user = item.patient
                 val hpht = user.hpht
                 val weeks = if (hpht != null) PregnancyUtils.pregnancyWeeks(hpht) else 28
-                val risk = if (user.email.contains("ratna")) RiskLevel.RED else if (user.email.contains("maya")) RiskLevel.YELLOW else RiskLevel.GREEN
-                val unreport = user.email.contains("maya")
+                val risk = when (item.latestDailyCheck?.risiko) {
+                    "RED" -> RiskLevel.RED
+                    "YELLOW" -> RiskLevel.YELLOW
+                    else -> RiskLevel.GREEN
+                }
+                val unreport = item.latestWeeklyRecap == null || item.latestWeeklyRecap?.status == "BELUM_DIKIRIM"
+                val summaryText = item.latestDailyCheck?.let { check ->
+                    if (check.sistolik != null && check.diastolik != null) {
+                        "TD ${check.sistolik}/${check.diastolik} mmHg"
+                    } else if (check.gejala.isNotEmpty()) {
+                        check.gejala.joinToString(", ")
+                    } else if (check.catatan.isNotBlank()) {
+                        check.catatan
+                    } else {
+                        "Kondisi stabil"
+                    }
+                } ?: "Belum ada laporan harian"
+
+                val lastReportText = item.latestDailyCheck?.let { check ->
+                    val todayEpoch = System.currentTimeMillis() / 86400000L
+                    val diff = todayEpoch - check.tanggal
+                    when {
+                        diff <= 0L -> "Hari ini"
+                        diff == 1L -> "Kemarin"
+                        else -> "$diff hari lalu"
+                    }
+                } ?: "Belum lapor"
+
                 val record = PatientRecord(
                     id = user.id.toString(),
                     name = user.namaLengkap,
                     pregnancyAgeWeeks = weeks,
                     riskLevel = risk,
-                    summary = if (risk == RiskLevel.RED) "TD 145/95 mmHg" else "Kondisi stabil",
+                    summary = summaryText,
                     hasNotReportedWeekly = unreport,
-                    lastReportDate = "Hari ini"
+                    lastReportDate = lastReportText
                 )
                 PatientRowCard(
                     patient = record,
@@ -213,7 +251,7 @@ fun DashboardPakarScreen(
                 )
             }
 
-            if (patients.isEmpty()) {
+            if (filteredPatients.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

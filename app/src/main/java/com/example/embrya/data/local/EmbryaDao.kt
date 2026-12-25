@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -23,6 +24,10 @@ interface EmbryaDao {
 
     @Query("SELECT * FROM users WHERE pakarId = :pakarId")
     suspend fun getPatientsByPakarId(pakarId: Long): List<UserEntity>
+
+    @Transaction
+    @Query("SELECT * FROM users WHERE role = 'IBU_HAMIL' AND pakarId = :pakarId")
+    suspend fun getPatientsWithHealthDataByPakarId(pakarId: Long): List<PatientWithHealthData>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertUser(user: UserEntity): Long

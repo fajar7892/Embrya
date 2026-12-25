@@ -7,8 +7,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.embrya.data.local.EmbryaDao
 import com.example.embrya.data.local.InstruksiMedisEntity
+import com.example.embrya.data.local.PatientWithHealthData
 import com.example.embrya.data.local.ReminderEntity
-import com.example.embrya.data.local.UserEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,8 +19,8 @@ class PakarViewModel(
     private val pakarId: Long
 ) : ViewModel() {
 
-    private val _patients = MutableStateFlow<List<UserEntity>>(emptyList())
-    val patients: StateFlow<List<UserEntity>> = _patients.asStateFlow()
+    private val _patients = MutableStateFlow<List<PatientWithHealthData>>(emptyList())
+    val patients: StateFlow<List<PatientWithHealthData>> = _patients.asStateFlow()
 
     init {
         loadPatients()
@@ -29,7 +29,7 @@ class PakarViewModel(
     fun loadPatients() {
         viewModelScope.launch {
             try {
-                _patients.value = dao.getPatientsByPakarId(pakarId)
+                _patients.value = dao.getPatientsWithHealthDataByPakarId(pakarId)
             } catch (_: Exception) {}
         }
     }

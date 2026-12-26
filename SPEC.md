@@ -43,3 +43,28 @@ Rombak MainActivity: hapus Greeting template, pasang EmbryaTheme + NavHost denga
   - Ibu Hamil: `siti.aminah@email.com` / `password123` (Siti Aminah, 28 Mg)
 - **Manajemen File & Privasi Media**:
   - Lampiran foto disimpan privat di `filesDir/photos/`. `PhotoUtils` memastikan penghapusan hanya berlaku untuk file cache/internal aplikasi, galeri asli tidak pernah dihapus.
+
+## Verifikasi Integrasi (26 Desember 2026)
+
+### Akun demo untuk pengujian lokal
+- Pakar: `dr.andini@email.com` / `password123`
+- Ibu Hamil: `siti.aminah@email.com` / `password123`
+- Kode undangan pendaftaran Pakar: `EMBRYA-PAKAR`
+- Akun dan data demo disimpan lokal di Room; aplikasi ini belum menyinkronkan data antarperangkat.
+
+### Pemeriksaan yang dijalankan
+- `.\gradlew.bat testDebugUnitTest assembleDebug` — **berhasil**. 27 unit test lulus, 0 gagal; APK debug berhasil dibuat.
+- `.\gradlew.bat compileDebugAndroidTestKotlin` — **berhasil**. Sumber instrumented test berhasil dikompilasi.
+- `.\gradlew.bat connectedDebugAndroidTest` — **belum dapat dijalankan** karena Gradle melaporkan `No connected devices!`; APK test berhasil dikompilasi sebelum task perangkat gagal.
+- Build menampilkan peringatan konfigurasi AGP experimental dan Kotlin menggunakan target JVM 24 karena target JDK 25 belum didukung sepenuhnya.
+
+### Pengujian emulator yang masih perlu dilakukan
+Pada pemeriksaan ini tidak ada emulator AVD maupun perangkat Android yang terhubung. Oleh karena itu, instrumented test dan alur UI manual belum dijalankan. Setelah emulator/perangkat tersedia:
+
+1. Jalankan `.\gradlew.bat connectedDebugAndroidTest` untuk menjalankan `EmbryaDatabaseSeedTest` dan instrumented test lain.
+2. Buka aplikasi dan masuk sebagai Pakar demo. Pastikan dashboard menampilkan Siti, Ratna, Maya, dan Nurul beserta tingkat risiko demo.
+3. Keluar, daftarkan akun Ibu Hamil dengan memilih Pakar demo, lalu simpan cek keluhan. Masuk kembali sebagai Pakar dan periksa pasien serta risiko pada dashboard dan detail rekap.
+4. Coba kode undangan Pakar yang salah dan `EMBRYA-PAKAR`; pastikan yang salah ditolak dan yang benar diterima.
+5. Coba mendaftarkan ulang email yang sudah dipakai; pastikan aplikasi menolak duplikasi.
+
+Jangan memasukkan kata sandi atau data kesehatan ke log saat menjalankan pengujian. Hasil langkah emulator belum diklaim berhasil sampai benar-benar dijalankan.

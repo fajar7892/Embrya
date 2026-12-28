@@ -36,8 +36,8 @@ fun EmbryaTopBar(
     isNavy: Boolean = false,
     actions: @Composable (RowScope.() -> Unit)? = null
 ) {
-    val containerColor = if (isNavy) NavyPrimary else MaterialTheme.colorScheme.primary
-    val contentColor = Color.White
+    val containerColor = if (isNavy) NavyPrimary else MaterialTheme.colorScheme.surface
+    val contentColor = if (isNavy) Color.White else MaterialTheme.colorScheme.onSurface
 
     TopAppBar(
         title = {
@@ -78,11 +78,11 @@ fun EmbryaTopBar(
                 actions()
             }
             if (onProfileClick != null) {
-                IconButton(onClick = onProfileClick) {
+                androidx.compose.material3.FilledIconButton(onClick = onProfileClick, colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFF2B9C6))) {
                     Icon(
                         imageVector = Icons.Default.AccountCircle,
                         contentDescription = "Profil Pengguna",
-                        tint = contentColor,
+                        tint = Color(0xFF39511C),
                         modifier = Modifier.size(28.dp)
                     )
                 }

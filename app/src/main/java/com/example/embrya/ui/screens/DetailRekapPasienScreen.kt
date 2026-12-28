@@ -205,6 +205,7 @@ fun DetailRekapPasienScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            PatientJournal(patientUser, appContainer)
             // Header Pasien Card
             EmbryaCard {
                 Row(

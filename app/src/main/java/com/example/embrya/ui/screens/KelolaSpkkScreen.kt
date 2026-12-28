@@ -259,6 +259,7 @@ fun KelolaSpkkScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            IntensitySettings()
             // Banner Info Simulasi
             Surface(
                 color = NavyPrimary.copy(alpha = 0.08f),

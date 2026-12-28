@@ -109,6 +109,7 @@ class IbuHamilViewModel(
         weightKg: Float?,
         sistolik: Int?,
         diastolik: Int?,
+        selectedWeek: Int? = null,
         onSaved: (DailyCheckEntity) -> Unit
     ) {
         viewModelScope.launch {
@@ -129,7 +130,7 @@ class IbuHamilViewModel(
             val entity = DailyCheckEntity(
                 userId = userId,
                 tanggal = todayEpoch,
-                mingguKehamilan = currentWeek,
+                mingguKehamilan = selectedWeek ?: currentWeek,
                 gejala = symptomsList,
                 minumSuplemen = checklist.minumTtdHariIni,
                 polaMakan = checklist.makanGiziSeimbang,
@@ -146,12 +147,18 @@ class IbuHamilViewModel(
         }
     }
 
-    fun savePhoto(jenis: String, label: String, sourceFilePath: String, context: android.content.Context) {
+    fun savePhoto(jenis: String, label: String, sourceFilePath: String, context: android.content.Context, complete: (Boolean) -> Unit) {
         viewModelScope.launch {
             try {
                 val photosDir = File(context.filesDir, "photos").apply { mkdirs() }
                 val destFile = File(photosDir, "${UUID.randomUUID()}.jpg")
-                File(sourceFilePath).copyTo(destFile, overwrite = true)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val uri = android.net.Uri.parse(sourceFilePath)
+                    require(uri.scheme == "content")
+                    requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+                        destFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
 
                 dao.insertPhoto(
                     PhotoAttachmentEntity(
@@ -162,7 +169,8 @@ class IbuHamilViewModel(
                     )
                 )
                 _photos.value = dao.getPhotosForUser(userId)
-            } catch (_: Exception) {}
+                complete(true)
+            } catch (_: Exception) { complete(false) }
         }
     }
 

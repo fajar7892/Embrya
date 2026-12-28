@@ -22,8 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
@@ -128,36 +126,10 @@ fun LoginScreen(
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(TealPrimary.copy(alpha = 0.12f))
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Shield,
-                    contentDescription = "Logo Perisai Embrya",
-                    tint = TealPrimary,
-                    modifier = Modifier.size(48.dp)
-                )
-                Icon(
-                    imageVector = Icons.Default.LocationOn,
-                    contentDescription = "Ikon Lokasi Puskesmas",
-                    tint = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = "Embrya",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = TealPrimary
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(com.example.embrya.R.drawable.embrya_logo),
+                contentDescription = "Embrya",
+                modifier = Modifier.size(width = 193.dp, height = 156.dp)
             )
 
             Spacer(modifier = Modifier.height(4.dp))

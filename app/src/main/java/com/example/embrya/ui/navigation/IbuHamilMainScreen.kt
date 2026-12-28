@@ -39,7 +39,7 @@ fun IbuHamilMainScreen(
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedTabItem by remember { mutableIntStateOf(0) }
+    var selectedTabItem by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     var currentRiskAnalysis by remember { mutableStateOf<RiskLevel?>(null) }
     var currentUser by remember { mutableStateOf<UserEntity?>(null) }
 
@@ -50,6 +50,20 @@ fun IbuHamilMainScreen(
         }
     }
 
+    val mother = currentUser ?: return
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var week by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableIntStateOf(mother.hpht?.let { com.example.embrya.util.PregnancyUtils.pregnancyWeeks(it) } ?: 28)
+    }
+    androidx.activity.compose.BackHandler(page.isEmpty() && (selectedTabItem != 0 || currentRiskAnalysis != null)) {
+        if (currentRiskAnalysis != null) currentRiskAnalysis = null
+        else selectedTabItem = if (selectedTabItem == 3) 1 else 0
+    }
+    if (page.isNotEmpty()) {
+        com.example.embrya.ui.screens.MotherTools(mother, appContainer, page, week,
+            { week = it }, { page = it }, { page = ""; currentRiskAnalysis = null; selectedTabItem = it })
+        return
+    }
     Scaffold(
         bottomBar = {
             NavigationBar(
@@ -78,15 +92,16 @@ fun IbuHamilMainScreen(
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = TealPrimary,
                         selectedTextColor = TealPrimary,
-                        indicatorColor = TealPrimary.copy(alpha = 0.15f),
+                        indicatorColor = Color(0xFFF2B9C6),
                         unselectedIconColor = Color.Gray,
                         unselectedTextColor = Color.Gray
                     )
                 )
                 NavigationBarItem(
-                    selected = selectedTabItem == 1 || currentRiskAnalysis != null,
+                    selected = selectedTabItem == 1 || selectedTabItem == 3 || currentRiskAnalysis != null,
                     onClick = {
                         selectedTabItem = 1
+                        currentRiskAnalysis = null
                     },
                     icon = {
                         Icon(
@@ -98,13 +113,13 @@ fun IbuHamilMainScreen(
                         Text(
                             text = "Cek Harian",
                             fontSize = 12.sp,
-                            fontWeight = if (selectedTabItem == 1 || currentRiskAnalysis != null) FontWeight.Bold else FontWeight.Normal
+                            fontWeight = if (selectedTabItem == 1 || selectedTabItem == 3 || currentRiskAnalysis != null) FontWeight.Bold else FontWeight.Normal
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = TealPrimary,
                         selectedTextColor = TealPrimary,
-                        indicatorColor = TealPrimary.copy(alpha = 0.15f),
+                        indicatorColor = Color(0xFFF2B9C6),
                         unselectedIconColor = Color.Gray,
                         unselectedTextColor = Color.Gray
                     )
@@ -131,7 +146,7 @@ fun IbuHamilMainScreen(
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = TealPrimary,
                         selectedTextColor = TealPrimary,
-                        indicatorColor = TealPrimary.copy(alpha = 0.15f),
+                        indicatorColor = Color(0xFFF2B9C6),
                         unselectedIconColor = Color.Gray,
                         unselectedTextColor = Color.Gray
                     )
@@ -145,6 +160,7 @@ fun IbuHamilMainScreen(
         if (currentRiskAnalysis != null) {
             HasilAnalisisScreen(
                 riskLevel = currentRiskAnalysis!!,
+                emergency = { page = "Darurat" },
                 onSaveSuccess = {
                     currentRiskAnalysis = null
                     selectedTabItem = 2
@@ -157,11 +173,15 @@ fun IbuHamilMainScreen(
                 0 -> BerandaIbuHamilScreen(
                     currentUser = currentUser,
                     appContainer = appContainer,
-                    onNavigateToCekKeluhan = { selectedTabItem = 1 },
+                    onNavigateToCekKeluhan = { selectedTabItem = 3 },
+                    openTool = { page = it },
                     onLogout = onLogout,
                     modifier = screenModifier
                 )
-                1 -> CekKeluhanScreen(
+                1 -> com.example.embrya.ui.screens.MotherTools(mother, appContainer, "Cek Harian", week,
+                    { week = it }, { page = it }, { selectedTabItem = it }, screenModifier)
+                3 -> CekKeluhanScreen(
+                    initialWeek = week,
                     currentUser = currentUser,
                     appContainer = appContainer,
                     onAnalyzeResult = { evaluatedRisk, _ ->
@@ -173,7 +193,7 @@ fun IbuHamilMainScreen(
                 2 -> KontrolRutinScreen(
                     currentUser = currentUser,
                     appContainer = appContainer,
-                    onProfileClick = onLogout,
+                    onProfileClick = { page = "RS Rujukan" },
                     modifier = screenModifier
                 )
             }

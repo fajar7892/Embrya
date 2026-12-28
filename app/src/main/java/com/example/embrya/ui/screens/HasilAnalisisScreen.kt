@@ -63,6 +63,7 @@ import java.net.URLEncoder
 @Composable
 fun HasilAnalisisScreen(
     riskLevel: RiskLevel,
+    emergency: () -> Unit = {},
     onSaveSuccess: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -204,6 +205,7 @@ fun HasilAnalisisScreen(
         ) {
             // Banner Utama Klasifikasi Risiko Reusable
             RiskBanner(level = riskLevel)
+            if (riskLevel == RiskLevel.RED) PrimaryButton(text = "Bantuan Darurat", onClick = emergency)
 
             // Legenda 3 Tingkat Risiko (menggunakan Column dengan spacedBy agar tidak pecah huruf)
             EmbryaCard {

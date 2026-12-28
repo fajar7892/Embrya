@@ -70,6 +70,9 @@ import com.example.embrya.ui.theme.EmbryaTheme
 import com.example.embrya.ui.theme.TealPrimary
 import com.example.embrya.ui.viewmodel.IbuHamilViewModel
 import com.example.embrya.util.PhotoUtils
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.example.embrya.data.local.JournalEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -81,7 +84,7 @@ data class HistoryItem(
     val weight: String,
     val bp: String,
     val hb: String,
-    val riskLevel: RiskLevel,
+
     val notes: String
 )
 
@@ -107,9 +110,9 @@ fun KontrolRutinScreen(
 
     val photos by viewModel.photos.collectAsState()
 
-    var weightInput by remember { mutableStateOf("64.5") }
-    var hbInput by remember { mutableStateOf("11.4") }
-    var bpInput by remember { mutableStateOf("118/76") }
+    var weightInput by remember { mutableStateOf("") }
+    var hbInput by remember { mutableStateOf("") }
+    var bpInput by remember { mutableStateOf("") }
 
     var photoFlowState by rememberSaveable { mutableStateOf(PhotoFlowState.AWAL) }
     var currentPhotoUriString by rememberSaveable { mutableStateOf<String?>(null) }
@@ -119,40 +122,16 @@ fun KontrolRutinScreen(
     var showSavedDialog by remember { mutableStateOf(false) }
     var selectedHistoryDetail by remember { mutableStateOf<HistoryItem?>(null) }
 
-    val historyList = remember {
-        listOf(
-            HistoryItem(
-                title = "Kontrol Bulanan Des",
-                date = "5 Desember 2026",
-                location = "ANC Puskesmas Melati",
-                weight = "64.5 kg",
-                bp = "118/76 mmHg",
-                hb = "11.4 g/dL",
-                riskLevel = RiskLevel.GREEN,
-                notes = "Kondisi ibu dan janin stabil. Pertahankan asupan TTD."
-            ),
-            HistoryItem(
-                title = "Evaluasi Keluhan Pusing",
-                date = "28 November 2026",
-                location = "Puskesmas Melati",
-                weight = "63.8 kg",
-                bp = "135/85 mmHg",
-                hb = "11.0 g/dL",
-                riskLevel = RiskLevel.YELLOW,
-                notes = "Keluhan mual ringan & pusing. Disarankan istirahat cukup."
-            ),
-            HistoryItem(
-                title = "Pemeriksaan USG Trimester 2",
-                date = "10 November 2026",
-                location = "Klinik Sp.OG dr. Andini",
-                weight = "62.0 kg",
-                bp = "120/80 mmHg",
-                hb = "11.8 g/dL",
-                riskLevel = RiskLevel.GREEN,
-                notes = "Hasil USG normal, DJJ 142x/mnt."
-            )
-        )
+    val scope = rememberCoroutineScope()
+    val journal by remember(userId) { appContainer.dao.journal(userId) }.collectAsState(emptyList())
+    val historyList = journal.filter { it.kind == "control" }.map {
+        val data = org.json.JSONObject(it.note)
+        HistoryItem("Kontrol rutin", stamp(it.timestamp), data.getString("location"),
+            data.getString("weight"), data.getString("bp"), data.getString("hb"), data.getString("notes"))
     }
+    var location by rememberSaveable { mutableStateOf("") }
+    var notes by rememberSaveable { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
 
@@ -264,7 +243,7 @@ fun KontrolRutinScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(text = "Tanggal: ${detail.date}", fontSize = 13.sp)
-                        RiskBadge(level = detail.riskLevel)
+
                     }
                     Text(text = "Fasilitas: ${detail.location}", fontSize = 13.sp)
                     Text(text = "BB: ${detail.weight} · TD: ${detail.bp} · Hb: ${detail.hb}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -296,7 +275,32 @@ fun KontrolRutinScreen(
                 ) {
                     PrimaryButton(
                         text = "Simpan Kontrol",
-                        onClick = { showSavedDialog = true }
+                        enabled = !saving && photoFlowState != PhotoFlowState.PRATINJAU,
+                        onClick = {
+                            val weight = weightInput.replace(',', '.').toFloatOrNull()
+                            val hb = hbInput.replace(',', '.').toFloatOrNull()
+                            val pressure = bpInput.split("/").map { it.trim().toIntOrNull() ?: 0 }
+                            if (weight == null || !weight.isFinite() || weight <= 0 ||
+                                (hbInput.isNotBlank() && (hb == null || !hb.isFinite() || hb <= 0)) ||
+                                pressure.size != 2 || pressure[0] <= pressure[1] || pressure[1] <= 0) {
+                                android.widget.Toast.makeText(context,"Periksa BB, Hb dan tekanan darah (contoh 118/76).", android.widget.Toast.LENGTH_LONG).show()
+                                return@PrimaryButton
+                            }
+                            saving = true
+                            val data = org.json.JSONObject().put("weight","$weight kg").put("bp",bpInput)
+                                .put("hb",hb?.let { "$it g/dL" } ?: "-").put("location",location.ifBlank { "-" }).put("notes",notes)
+                            val entry = JournalEntry(userId,"control","Kontrol · BB $weight kg · TD $bpInput · Hb ${data.getString("hb")}",data.toString())
+                            scope.launch {
+                                appContainer.dao.saveEntry(entry)
+                                saving = false
+                                showSavedDialog = true
+                                weightInput = ""
+                                hbInput = ""
+                                bpInput = ""
+                                location = ""
+                                notes = ""
+                            }
+                        }
                     )
                 }
             }
@@ -364,6 +368,8 @@ fun KontrolRutinScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
+                OutlinedTextField(location, { location = it }, Modifier.fillMaxWidth(), label = { Text("Fasilitas kesehatan") })
+                OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("Catatan") })
                 Text(
                     text = "Foto Buku Kontrol / USG",
                     fontSize = 14.sp,
@@ -422,7 +428,7 @@ fun KontrolRutinScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(8.dp))
-                            
+
                             if (currentPhotoUriString != null) {
                                 DecodedCachedImage(
                                     uriString = currentPhotoUriString!!,
@@ -451,9 +457,11 @@ fun KontrolRutinScreen(
                                     text = "Gunakan Foto",
                                     onClick = {
                                         if (currentPhotoUriString != null) {
-                                            viewModel.savePhoto("USG", "Buku Kontrol / USG", currentPhotoUriString!!, context)
+                                            viewModel.savePhoto("USG", "Buku Kontrol / USG", currentPhotoUriString!!, context) { success ->
+                                                if (success) photoFlowState = PhotoFlowState.TERLAMPIR
+                                                else android.widget.Toast.makeText(context, "Foto gagal disimpan", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
                                         }
-                                        photoFlowState = PhotoFlowState.TERLAMPIR
                                     },
                                     modifier = Modifier.weight(1f)
                                 )
@@ -562,7 +570,7 @@ fun KontrolRutinScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    RiskBadge(level = item.riskLevel)
+
                                 }
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(

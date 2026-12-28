@@ -9,6 +9,27 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface EmbryaDao {
+    @androidx.room.Transaction
+    suspend fun removeHospital(entry: JournalEntry, replacement: JournalEntry?) {
+        deleteEntry(entry)
+        if (replacement != null) saveEntry(replacement.copy(value = 1))
+    }
+
+    @Query("SELECT * FROM journal WHERE userId = :userId ORDER BY timestamp DESC, id DESC")
+    fun journal(userId: Long): Flow<List<JournalEntry>>
+
+    @androidx.room.Upsert
+    suspend fun saveEntry(entry: JournalEntry)
+
+    @androidx.room.Delete
+    suspend fun deleteEntry(entry: JournalEntry)
+
+    @androidx.room.Transaction
+    suspend fun setPrimary(entry: JournalEntry, old: JournalEntry?) {
+        if (old != null && old.id != entry.id) saveEntry(old.copy(value = 0))
+        saveEntry(entry.copy(value = 1))
+    }
+
     @Query("SELECT * FROM users WHERE email = :email LIMIT 1")
     suspend fun getUserByEmail(email: String): UserEntity?
 

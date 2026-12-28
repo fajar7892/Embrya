@@ -18,9 +18,9 @@ import kotlinx.coroutines.launch
         SupplementLogEntity::class,
         PhotoAttachmentEntity::class,
         InstruksiMedisEntity::class,
-        ReminderEntity::class
+        JournalEntry::class, ReminderEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(EmbryaTypeConverters::class)
@@ -38,8 +38,7 @@ abstract class EmbryaDatabase : RoomDatabase() {
                     EmbryaDatabase::class.java,
                     "embrya_database"
                 )
-                    // fallbackToDestructiveMigration hanya untuk debug development/prototipe lokal
-                    .fallbackToDestructiveMigration()
+                    .addMigrations(JOURNAL_MIGRATION)
                     .build()
                 INSTANCE = instance
 

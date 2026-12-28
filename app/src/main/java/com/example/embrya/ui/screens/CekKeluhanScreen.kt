@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,7 @@ import com.example.embrya.util.PregnancyUtils
 fun CekKeluhanScreen(
     currentUser: UserEntity?,
     appContainer: AppContainer,
+    initialWeek: Int? = null,
     onAnalyzeResult: (RiskLevel, SymptomChecklist) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -65,10 +67,13 @@ fun CekKeluhanScreen(
         factory = IbuHamilViewModel.provideFactory(appContainer.dao, userId)
     )
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("routine_$userId", 0)
+    val mealToday = prefs.getBoolean(mealKey(), false)
     val hpht = currentUser?.hpht
     val defaultWeek = if (hpht != null) PregnancyUtils.pregnancyWeeks(hpht) else 28
 
-    var selectedWeek by remember { mutableIntStateOf(defaultWeek) }
+    var selectedWeek by remember { mutableIntStateOf(initialWeek ?: defaultWeek) }
     var showWeekDropdown by remember { mutableStateOf(false) }
 
     var mualMuntah by remember { mutableStateOf(false) }
@@ -79,8 +84,9 @@ fun CekKeluhanScreen(
     var perdarahanFlek by remember { mutableStateOf(false) }
     var lemasBerat by remember { mutableStateOf(false) }
 
-    var minumTtd by remember { mutableStateOf(true) }
-    var makanGiziSeimbang by remember { mutableStateOf(true) }
+    val taken by viewModel.supplementTakenToday.collectAsState()
+    var minumTtd by remember(taken) { mutableStateOf(taken) }
+    var makanGiziSeimbang by remember { mutableStateOf(mealToday) }
 
     var beratBadanInput by remember { mutableStateOf("") }
     var sistolikInput by remember { mutableStateOf("") }
@@ -122,11 +128,19 @@ fun CekKeluhanScreen(
                                 makanGiziSeimbang = makanGiziSeimbang,
                                 catatanTambahan = catatanTambahan
                             )
-                            val bb = beratBadanInput.toFloatOrNull()
+                            val bb = beratBadanInput.replace(',', '.').toFloatOrNull()
                             val sist = sistolikInput.toIntOrNull()
                             val diast = diastolikInput.toIntOrNull()
 
-                            viewModel.saveDailyCheck(checklist, bb, sist, diast) { saved ->
+                            if ((beratBadanInput.isNotBlank() && (bb == null || !bb.isFinite() || bb <= 0)) ||
+                                ((sistolikInput.isNotBlank() || diastolikInput.isNotBlank()) &&
+                                    (sist == null || diast == null || sist <= diast || diast <= 0))) {
+                                android.widget.Toast.makeText(context, "Periksa berat badan dan kedua angka tekanan darah.", android.widget.Toast.LENGTH_LONG).show()
+                                return@PrimaryButton
+                            }
+                            viewModel.saveDailyCheck(checklist, bb, sist, diast, selectedWeek) { saved ->
+                                prefs.edit().putBoolean(mealKey(), makanGiziSeimbang).apply()
+                                viewModel.markSupplementToday(minumTtd)
                                 val risk = when (saved.risiko) {
                                     "RED" -> RiskLevel.RED
                                     "YELLOW" -> RiskLevel.YELLOW

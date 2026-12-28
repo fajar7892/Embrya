@@ -65,6 +65,7 @@ fun BerandaIbuHamilScreen(
     appContainer: AppContainer,
     onNavigateToCekKeluhan: () -> Unit,
     onLogout: () -> Unit,
+    openTool: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val userId = currentUser?.id ?: 0L
@@ -223,7 +224,7 @@ fun BerandaIbuHamilScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    RiskBadge(level = riskLevel)
+                    if (latestCheck != null) RiskBadge(level = riskLevel)
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -239,17 +240,17 @@ fun BerandaIbuHamilScreen(
                         RiskLevel.GREEN -> Triple(
                             riskColors.greenContainer,
                             riskColors.green,
-                            "STATUS HARI INI: AMAN — ${latestCheck?.catatan ?: "Tidak ada tanda bahaya tercatat"}."
+                            "HASIL TERAKHIR: AMAN — ${latestCheck?.catatan ?: "Tidak ada tanda bahaya tercatat"}."
                         )
                         RiskLevel.YELLOW -> Triple(
                             riskColors.yellowContainer,
                             riskColors.yellow,
-                            "STATUS HARI INI: WASPADA — ${latestCheck?.catatan ?: "Terdapat keluhan yang perlu diperhatikan"}."
+                            "HASIL TERAKHIR: WASPADA — ${latestCheck?.catatan ?: "Terdapat keluhan yang perlu diperhatikan"}."
                         )
                         RiskLevel.RED -> Triple(
                             riskColors.redContainer,
                             riskColors.red,
-                            "STATUS HARI INI: DARURAT — ${latestCheck?.catatan ?: "Tanda bahaya terdeteksi"}!"
+                            "HASIL TERAKHIR: DARURAT — ${latestCheck?.catatan ?: "Tanda bahaya terdeteksi"}!"
                         )
                     }
                 }
@@ -281,13 +282,9 @@ fun BerandaIbuHamilScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                PrimaryButton(
-                    text = "+ CEK KELUHAN",
-                    onClick = onNavigateToCekKeluhan
-                )
             }
+            QuickMenu(pregnancyWeeks, openTool)
+            PrimaryButton(text = "+  Saya Ada Keluhan", onClick = onNavigateToCekKeluhan)
 
             // Kartu "Pengingat Suplemen"
             EmbryaCard {

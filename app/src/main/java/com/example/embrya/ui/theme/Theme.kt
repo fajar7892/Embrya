@@ -29,6 +29,7 @@ private val LightColorScheme = lightColorScheme(
   surfaceVariant = SurfaceVariantLight,
   onSurfaceVariant = OnSurfaceVariantLight,
   outline = OutlineLight,
+  outlineVariant = Color(0xFFF09DB0),
   error = ErrorLight,
   onError = OnErrorLight,
   errorContainer = ErrorContainerLight,

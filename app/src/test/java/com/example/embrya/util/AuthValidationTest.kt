@@ -19,7 +19,6 @@ class AuthValidationTest {
         val isValid = pass.length >= 8
         assertTrue(isValid)
     }
-
     @Test
     fun passwordValidation_shortPassword_returnsFalse() {
         val pass = "short"

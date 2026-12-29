@@ -1,5 +1,6 @@
 package com.example.embrya.ui.screens
 
+import kotlinx.coroutines.launch
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -32,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +69,7 @@ import com.example.embrya.util.PregnancyUtils
 @Composable
 fun DetailRekapPasienScreen(
     patientUser: UserEntity,
+    pakarId: Long,
     appContainer: AppContainer,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -74,21 +77,26 @@ fun DetailRekapPasienScreen(
     var feedbackText by remember { mutableStateOf("") }
     var selectedPhotoZoom by remember { mutableStateOf<PhotoAttachmentEntity?>(null) }
     var patientPhotos by remember { mutableStateOf<List<PhotoAttachmentEntity>>(emptyList()) }
-    var dailyChecks by remember { mutableStateOf<List<DailyCheckEntity>>(emptyList()) }
+    val dailyChecks by remember(patientUser.id) {
+        appContainer.dao.observeDailyChecksForUser(patientUser.id)
+    }.collectAsState(emptyList())
+    val journal by remember(patientUser.id) {
+        appContainer.dao.journal(patientUser.id)
+    }.collectAsState(emptyList())
     var weeklyRecaps by remember { mutableStateOf<List<WeeklyRecapEntity>>(emptyList()) }
 
-    val pakarId = patientUser.pakarId ?: 0L
+    val sendScope = androidx.compose.runtime.rememberCoroutineScope()
+    if (patientUser.id !in appContainer.cloud.team.collectAsState().value.patients) { Text("Akses pasien ditolak"); return }
     val viewModel: PakarViewModel = viewModel(
-        factory = PakarViewModel.provideFactory(appContainer.dao, pakarId)
+        key = "pakar-$pakarId", factory = PakarViewModel.provideFactory(appContainer.dao, pakarId)
     )
 
     val context = LocalContext.current
     val riskColors = LocalRiskColors.current
     val scrollState = rememberScrollState()
 
-    LaunchedEffect(patientUser.id) {
+    LaunchedEffect(patientUser.id, appContainer.cloud.generation.collectAsState().value) {
         patientPhotos = appContainer.dao.getPhotosForUser(patientUser.id)
-        dailyChecks = appContainer.dao.getDailyChecksForUser(patientUser.id)
         weeklyRecaps = appContainer.dao.getAllWeeklyRecaps(patientUser.id)
     }
 
@@ -101,7 +109,7 @@ fun DetailRekapPasienScreen(
         else -> RiskLevel.GREEN
     }
 
-    val isAuthorized = patientUser.pakarId == null || patientUser.pakarId == pakarId
+    val isAuthorized = patientUser.pakarId == pakarId
 
     if (selectedPhotoZoom != null) {
         val photo = selectedPhotoZoom!!
@@ -118,21 +126,11 @@ fun DetailRekapPasienScreen(
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.Image,
-                            contentDescription = "Pratinjau Foto Lampiran Medis",
-                            tint = TealPrimary,
-                            modifier = Modifier.size(56.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = photo.label,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    com.example.embrya.ui.components.PhotoImage(
+                        source = photo.filePath,
+                        modifier = Modifier.fillMaxWidth().height(200.dp),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                    )
                 }
             }
         )
@@ -162,7 +160,11 @@ fun DetailRekapPasienScreen(
                             text = "Kirim Instruksi Medis",
                             onClick = {
                                 if (feedbackText.isNotBlank()) {
-                                    viewModel.sendInstruksiMedis(patientUser.id, feedbackText) {
+                                    sendScope.launch {
+                                        if (!appContainer.cloud.event(patientUser.id,"instructions",feedbackText)) {
+                                            Toast.makeText(context,"Gagal mengirim. Periksa izin dan koneksi.",Toast.LENGTH_SHORT).show()
+                                            return@launch
+                                        }
                                         Toast.makeText(
                                             context,
                                             "Instruksi terkirim ke pasien.",
@@ -205,7 +207,11 @@ fun DetailRekapPasienScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            PatientJournal(patientUser, appContainer)
+            var section by androidx.compose.runtime.saveable.rememberSaveable(patientUser.id) {
+                mutableStateOf(0)
+            }
+            LaunchedEffect(section) { scrollState.scrollTo(0) }
+            Choices(listOf("Ringkasan", "Cek keluhan", "Aktivitas"), section) { section = it }
             // Header Pasien Card
             EmbryaCard {
                 Row(
@@ -231,223 +237,211 @@ fun DetailRekapPasienScreen(
                             color = MaterialTheme.colorScheme.outline
                         )
                     }
-                    RiskBadge(level = riskLevel)
+                    if (latestCheck == null) Text("Belum diperiksa") else RiskBadge(level = riskLevel)
                 }
             }
 
-            // Grafik Tren Kesehatan Dinamis (Room Data)
-            EmbryaCard {
-                Text(
-                    text = "Grafik Tren Kesehatan (Riwayat Pemeriksaan)",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = if (latestCheck != null)
-                        "Terbaru: ${latestCheck.beratBadanKg ?: 0f} kg · ${latestCheck.sistolik ?: 0}/${latestCheck.diastolik ?: 0} mmHg"
-                    else
-                        "Belum ada data pemeriksaan",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = NavyPrimary
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                TrendCanvasChart(
-                    dailyChecks = dailyChecks,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp)
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(12.dp)
-                                .clip(CircleShape)
-                                .background(TealPrimary)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "Berat Badan (kg)", fontSize = 12.sp)
-                    }
-                    Spacer(modifier = Modifier.width(20.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(12.dp)
-                                .clip(CircleShape)
-                                .background(riskColors.red)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "Sistolik (mmHg)", fontSize = 12.sp)
-                    }
+            if (section == 1) {
+                Text("Riwayat cek keluhan", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                ComplaintHistory(dailyChecks) { check, level, note, version ->
+                    appContainer.cloud.event(patientUser.id,"reviews",note,check.id,level,version)
                 }
-            }
-
-            // Keluhan Harian / Riwayat Pemeriksaan dari Room
-            EmbryaCard {
-                Text(
-                    text = "Riwayat Pemeriksaan Harian",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                if (dailyChecks.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Belum ada riwayat pemeriksaan harian dari pasien.",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                    }
-                } else {
-                    dailyChecks.take(7).forEach { check ->
-                        val checkRisk = when (check.risiko) {
-                            "RED" -> RiskLevel.RED
-                            "YELLOW" -> RiskLevel.YELLOW
-                            else -> RiskLevel.GREEN
+            } else if (section == 2) {
+                PatientJournal(patientUser, appContainer)
+            } else {
+                EmbryaCard {
+                    Text("Cek keluhan terakhir", fontWeight = FontWeight.Bold)
+                    if (latestCheck == null) Text("Belum ada cek keluhan.")
+                    else {
+                        Text(latestCheck.displayTime(), fontSize = 13.sp)
+                        Text(latestCheck.details())
+                        ReviewSummary(latestCheck)
+                        androidx.compose.material3.TextButton(onClick = { section = 1 }) {
+                            Text("Lihat riwayat cek keluhan")
                         }
-                        val symptomText = if (check.gejala.isNotEmpty()) check.gejala.joinToString(", ") else check.catatan.ifBlank { "Pemeriksaan rutin mandiri" }
-                        SymptomHistoryRow(
-                            dateText = "Minggu ke-${check.mingguKehamilan} (Hari ke-${check.tanggal})",
-                            symptomText = symptomText,
-                            riskLevel = checkRisk
-                        )
                     }
                 }
-            }
+                EmbryaCard {
+                    Text("Riwayat kontrol", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    val controls = journal.filter { it.kind == "control" }
+                    if (controls.isEmpty()) Text("Belum ada kontrol tercatat.")
+                    controls.forEach { entry ->
+                        Spacer(Modifier.height(12.dp))
+                        Text(stamp(entry.timestamp, "d MMM yyyy · HH:mm"), fontSize = 13.sp)
+                        Text(entry.title.removePrefix("Kontrol · "), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                // Grafik Tren Kesehatan Dinamis (Room Data)
+                EmbryaCard {
+                    Text(
+                        text = "Tren cek harian",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = latestCheck?.measurements()?.ifBlank { "Cek terakhir tanpa pengukuran" }
+                            ?: "Belum ada cek harian",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = NavyPrimary
+                    )
 
-            // Rekap Mingguan Pasien dari Room
-            EmbryaCard {
-                Text(
-                    text = "Rekap Mingguan Pasien",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                if (weeklyRecaps.isEmpty()) {
-                    Box(
+                    TrendCanvasChart(
+                        dailyChecks = dailyChecks.filter { it.beratBadanKg != null || it.sistolik != null },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        contentAlignment = Alignment.Center
+                            .height(160.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center
                     ) {
-                        Text(
-                            text = "Belum ada rekap mingguan yang dikirim oleh pasien.",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.outline
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(TealPrimary)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = "Berat Badan (kg)", fontSize = 12.sp)
+                        }
+                        Spacer(modifier = Modifier.width(20.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(riskColors.red)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = "Sistolik (mmHg)", fontSize = 12.sp)
+                        }
                     }
-                } else {
-                    weeklyRecaps.forEach { recap ->
-                        Surface(
+                }
+
+                // Rekap Mingguan Pasien dari Room
+                EmbryaCard {
+                    Text(
+                        text = "Rekap Mingguan Pasien",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    if (weeklyRecaps.isEmpty()) {
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 3.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                            shape = RoundedCornerShape(8.dp)
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Text(
+                                text = "Belum ada rekap mingguan yang dikirim oleh pasien.",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    } else {
+                        weeklyRecaps.forEach { recap ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 3.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                                shape = RoundedCornerShape(8.dp)
                             ) {
-                                Column {
-                                    Text(
-                                        text = "Minggu Ke-${recap.mingguKe}",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "Status: ${recap.status}",
-                                        fontSize = 11.sp,
-                                        color = if (recap.status == "TERKIRIM") TealPrimary else riskColors.yellow
-                                    )
-                                }
-                                Surface(
-                                    color = if (recap.status == "TERKIRIM") TealPrimary.copy(alpha = 0.1f) else riskColors.yellowContainer,
-                                    shape = RoundedCornerShape(6.dp)
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = recap.status,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (recap.status == "TERKIRIM") TealPrimary else riskColors.yellow,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
+                                    Column {
+                                        Text(
+                                            text = "Minggu Ke-${recap.mingguKe}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Status: ${recap.status}",
+                                            fontSize = 11.sp,
+                                            color = if (recap.status == "TERKIRIM") TealPrimary else riskColors.yellow
+                                        )
+                                    }
+                                    Surface(
+                                        color = if (recap.status == "TERKIRIM") TealPrimary.copy(alpha = 0.1f) else riskColors.yellowContainer,
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = recap.status,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (recap.status == "TERKIRIM") TealPrimary else riskColors.yellow,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            // Lampiran Foto Lab / USG Dari Database
-            EmbryaCard {
-                Text(
-                    text = "Lampiran Foto Lab / USG",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Ketuk gambar untuk memperbesar.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // Lampiran Foto Lab / USG Dari Database
+                EmbryaCard {
+                    Text(
+                        text = "Lampiran Foto Lab / USG",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Ketuk gambar untuk memperbesar.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                if (patientPhotos.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Belum ada lampiran foto dari pasien.",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        patientPhotos.forEach { photo ->
-                            PhotoThumbnailCard(
-                                title = photo.jenis,
-                                subtitle = photo.label,
-                                onClick = { selectedPhotoZoom = photo },
-                                modifier = Modifier.weight(1f)
+                    if (patientPhotos.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Belum ada lampiran foto dari pasien.",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.outline
                             )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            patientPhotos.forEach { photo ->
+                                PhotoThumbnailCard(
+                                    title = photo.jenis,
+                                    subtitle = photo.label,
+                                    onClick = { selectedPhotoZoom = photo },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }
-            }
 
+            }
             // Umpan Balik / Instruksi Medis
             EmbryaCard {
                 Text(
@@ -467,7 +461,7 @@ fun DetailRekapPasienScreen(
                 OutlinedTextField(
                     value = feedbackText,
                     onValueChange = { feedbackText = it },
-                    placeholder = { Text("Tuliskan evaluasi & arahan dokter...") },
+                    placeholder = { Text("Tuliskan evaluasi & arahan Pakar...") },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(100.dp),
@@ -488,12 +482,12 @@ private fun TrendCanvasChart(
     val riskColors = LocalRiskColors.current
     if (dailyChecks.isEmpty()) {
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            Text(text = "Belum ada data pemeriksaan harian", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+            Text(text = "Belum ada pengukuran harian", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
         }
         return
     }
 
-    val sortedChecks = dailyChecks.sortedBy { it.tanggal }
+    val sortedChecks = dailyChecks.sortedBy { it.createdAt }
 
     Canvas(modifier = modifier) {
         val width = size.width
@@ -516,13 +510,13 @@ private fun TrendCanvasChart(
             return@Canvas
         }
 
-        val maxWeight = sortedChecks.maxOfOrNull { it.beratBadanKg ?: 70f } ?: 70f
-        val minWeight = sortedChecks.minOfOrNull { it.beratBadanKg ?: 50f } ?: 50f
+        val maxWeight = sortedChecks.mapNotNull { it.beratBadanKg }.maxOrNull() ?: 70f
+        val minWeight = sortedChecks.mapNotNull { it.beratBadanKg }.minOrNull() ?: 50f
         val weightRange = if (maxWeight == minWeight) 10f else (maxWeight - minWeight)
 
-        val weightPoints = sortedChecks.mapIndexed { index, check ->
+        val weightPoints = sortedChecks.mapIndexedNotNull { index, check ->
             val x = (index.toFloat() / (sortedChecks.size - 1).coerceAtLeast(1)) * width
-            val weight = check.beratBadanKg ?: minWeight
+            val weight = check.beratBadanKg ?: return@mapIndexedNotNull null
             val y = height - ((weight - minWeight) / weightRange * (height * 0.8f) + height * 0.1f)
             Offset(x, y)
         }
@@ -540,9 +534,9 @@ private fun TrendCanvasChart(
         }
         weightPoints.forEach { drawCircle(color = TealPrimary, radius = 4.dp.toPx(), center = it) }
 
-        val bpPoints = sortedChecks.mapIndexed { index, check ->
+        val bpPoints = sortedChecks.mapIndexedNotNull { index, check ->
             val x = (index.toFloat() / (sortedChecks.size - 1).coerceAtLeast(1)) * width
-            val systolic = check.sistolik?.toFloat() ?: 120f
+            val systolic = check.sistolik?.toFloat() ?: return@mapIndexedNotNull null
             val y = height - ((systolic - 80f) / 80f * (height * 0.8f) + height * 0.1f).coerceIn(0f, height)
             Offset(x, y)
         }
@@ -559,34 +553,6 @@ private fun TrendCanvasChart(
             )
         }
         bpPoints.forEach { drawCircle(color = riskColors.red, radius = 4.dp.toPx(), center = it) }
-    }
-}
-
-@Composable
-private fun SymptomHistoryRow(
-    dateText: String,
-    symptomText: String,
-    riskLevel: RiskLevel
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-        shape = RoundedCornerShape(8.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = dateText, fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
-                Text(text = symptomText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            RiskBadge(level = riskLevel)
-        }
     }
 }
 

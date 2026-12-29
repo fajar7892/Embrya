@@ -55,9 +55,9 @@ fun RiskBanner(
             containerColor = riskColors.greenContainer,
             contentColor = riskColors.green,
             icon = Icons.Default.CheckCircle,
-            titleText = "KONDISI AMAN",
+            titleText = "RISIKO RENDAH",
             descText = "KLASIFIKASI RISIKO: HIJAU — Tidak ada tanda bahaya tercatat.",
-            contentDescription = "Ikon Status Aman"
+            contentDescription = "Ikon risiko rendah"
         )
         RiskLevel.YELLOW -> BannerConfig(
             containerColor = riskColors.yellowContainer,

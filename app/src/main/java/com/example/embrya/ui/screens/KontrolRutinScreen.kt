@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
@@ -51,7 +50,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,19 +98,24 @@ fun KontrolRutinScreen(
     appContainer: AppContainer,
     modifier: Modifier = Modifier,
     onBackClick: (() -> Unit)? = null,
+    schedule: () -> Unit = {},
     onProfileClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val userId = currentUser?.id ?: 0L
     val viewModel: IbuHamilViewModel = viewModel(
-        factory = IbuHamilViewModel.provideFactory(appContainer.dao, userId)
+        key = "ibu-$userId", factory = IbuHamilViewModel.provideFactory(appContainer.dao, userId)
     )
 
+    LaunchedEffect(userId, appContainer.cloud.generation.collectAsState().value) {
+        viewModel.loadData()
+    }
     val photos by viewModel.photos.collectAsState()
 
     var weightInput by remember { mutableStateOf("") }
     var hbInput by remember { mutableStateOf("") }
-    var bpInput by remember { mutableStateOf("") }
+    var top by rememberSaveable { mutableStateOf("") }
+    var bottom by rememberSaveable { mutableStateOf("") }
 
     var photoFlowState by rememberSaveable { mutableStateOf(PhotoFlowState.AWAL) }
     var currentPhotoUriString by rememberSaveable { mutableStateOf<String?>(null) }
@@ -125,9 +128,9 @@ fun KontrolRutinScreen(
     val scope = rememberCoroutineScope()
     val journal by remember(userId) { appContainer.dao.journal(userId) }.collectAsState(emptyList())
     val historyList = journal.filter { it.kind == "control" }.map {
-        val data = org.json.JSONObject(it.note)
-        HistoryItem("Kontrol rutin", stamp(it.timestamp), data.getString("location"),
-            data.getString("weight"), data.getString("bp"), data.getString("hb"), data.getString("notes"))
+        val data = runCatching { org.json.JSONObject(it.note) }.getOrDefault(org.json.JSONObject())
+        HistoryItem("Kontrol rutin", stamp(it.timestamp), data.optString("location", "-"),
+            data.optString("weight", "-"), data.optString("bp", "-"), data.optString("hb", "-"), data.optString("notes", "-"))
     }
     var location by rememberSaveable { mutableStateOf("") }
     var notes by rememberSaveable { mutableStateOf("") }
@@ -157,6 +160,30 @@ fun KontrolRutinScreen(
         tempCameraUriString = null
     }
 
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
+            Toast.makeText(context, "Izin kamera ditolak. Foto masih bisa dipilih dari galeri.", Toast.LENGTH_LONG).show()
+        } else {
+            try {
+                val photosDir = File(context.cacheDir, "photos").apply { mkdirs() }
+                val photoFile = File.createTempFile("JPEG_", ".jpg", photosDir)
+                val uri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    photoFile
+                )
+                tempCameraUriString = uri.toString()
+                cameraLauncher.launch(uri)
+            } catch (_: Exception) {
+                Toast.makeText(context, "Kamera tidak dapat dibuka.", Toast.LENGTH_SHORT).show()
+                tempCameraUriString?.let {
+                    PhotoUtils.deleteIfAppCacheFile(context, it)
+                }
+                tempCameraUriString = null
+            }
+        }
+    }
+
     if (showSourceDialog) {
         AlertDialog(
             onDismissRequest = { showSourceDialog = false },
@@ -172,23 +199,7 @@ fun KontrolRutinScreen(
                 TextButton(
                     onClick = {
                         showSourceDialog = false
-                        try {
-                            val photosDir = File(context.cacheDir, "photos").apply { mkdirs() }
-                            val photoFile = File.createTempFile("JPEG_", ".jpg", photosDir)
-                            val uri = FileProvider.getUriForFile(
-                                context,
-                                "${context.packageName}.fileprovider",
-                                photoFile
-                            )
-                            tempCameraUriString = uri.toString()
-                            cameraLauncher.launch(uri)
-                        } catch (_: Exception) {
-                            Toast.makeText(context, "Kamera tidak dapat dibuka.", Toast.LENGTH_SHORT).show()
-                            tempCameraUriString?.let {
-                                PhotoUtils.deleteIfAppCacheFile(context, it)
-                            }
-                            tempCameraUriString = null
-                        }
+                        cameraPermission.launch(android.Manifest.permission.CAMERA)
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                 ) {
@@ -279,24 +290,26 @@ fun KontrolRutinScreen(
                         onClick = {
                             val weight = weightInput.replace(',', '.').toFloatOrNull()
                             val hb = hbInput.replace(',', '.').toFloatOrNull()
-                            val pressure = bpInput.split("/").map { it.trim().toIntOrNull() ?: 0 }
+                            val bpInput = "$top/$bottom"
+                            val pressure = listOf(top.toIntOrNull() ?: 0, bottom.toIntOrNull() ?: 0)
                             if (weight == null || !weight.isFinite() || weight <= 0 ||
                                 (hbInput.isNotBlank() && (hb == null || !hb.isFinite() || hb <= 0)) ||
-                                pressure.size != 2 || pressure[0] <= pressure[1] || pressure[1] <= 0) {
+                                pressure[0] <= pressure[1] || pressure[1] <= 0) {
                                 android.widget.Toast.makeText(context,"Periksa BB, Hb dan tekanan darah (contoh 118/76).", android.widget.Toast.LENGTH_LONG).show()
                                 return@PrimaryButton
                             }
                             saving = true
                             val data = org.json.JSONObject().put("weight","$weight kg").put("bp",bpInput)
                                 .put("hb",hb?.let { "$it g/dL" } ?: "-").put("location",location.ifBlank { "-" }).put("notes",notes)
-                            val entry = JournalEntry(userId,"control","Kontrol · BB $weight kg · TD $bpInput · Hb ${data.getString("hb")}",data.toString())
+                            val entry = JournalEntry(userId,"control","Kontrol · BB $weight kg · TD $bpInput · Hb ${data.optString("hb", "-")}",data.toString())
                             scope.launch {
                                 appContainer.dao.saveEntry(entry)
                                 saving = false
                                 showSavedDialog = true
                                 weightInput = ""
                                 hbInput = ""
-                                bpInput = ""
+                                top = ""
+                                bottom = ""
                                 location = ""
                                 notes = ""
                             }
@@ -315,6 +328,8 @@ fun KontrolRutinScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            val next = context.getSharedPreferences("routine_${currentUser?.id}", 0).getString("anc", null)
+            Action("Jadwal kontrol · " + (next?.takeIf { it.isNotBlank() } ?: "Atur jadwal"), blush, click = schedule)
             EmbryaCard {
                 Text(
                     text = "Catat Kontrol Klinik / Puskesmas",
@@ -330,41 +345,11 @@ fun KontrolRutinScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedTextField(
-                        value = weightInput,
-                        onValueChange = { weightInput = it },
-                        label = { Text("BB (kg)") },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
-                    OutlinedTextField(
-                        value = hbInput,
-                        onValueChange = { hbInput = it },
-                        label = { Text("Kadar Hb (g/dL)") },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = bpInput,
-                    onValueChange = { bpInput = it },
-                    label = { Text("Tekanan Darah (mmHg)") },
-                    placeholder = { Text("Misal: 118/76") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp)
-                )
+                DecimalMeasurement("Berat badan", "kg", "62,5", weightInput) { weightInput = it }
+                Spacer(Modifier.height(10.dp))
+                DecimalMeasurement("Hemoglobin (Hb) · opsional", "g/dL", "12,5", hbInput) { hbInput = it }
+                Spacer(Modifier.height(14.dp))
+                PressureFields(top, bottom, { top = it }, { bottom = it })
 
                 Spacer(modifier = Modifier.height(14.dp))
 

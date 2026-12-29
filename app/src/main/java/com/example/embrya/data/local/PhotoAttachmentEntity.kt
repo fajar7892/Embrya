@@ -8,6 +8,7 @@ import androidx.room.PrimaryKey
     tableName = "photo_attachments",
     indices = [Index(value = ["userId"])]
 )
+@kotlinx.serialization.Serializable
 data class PhotoAttachmentEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,

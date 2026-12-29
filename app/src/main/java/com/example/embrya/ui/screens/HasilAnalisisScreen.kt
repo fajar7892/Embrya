@@ -63,13 +63,14 @@ import java.net.URLEncoder
 @Composable
 fun HasilAnalisisScreen(
     riskLevel: RiskLevel,
+    check: com.example.embrya.data.local.DailyCheckEntity? = null,
     emergency: () -> Unit = {},
+    optional: () -> Unit = {},
     onSaveSuccess: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showWaDialog by remember { mutableStateOf(false) }
-    var showSaveDialog by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val riskColors = LocalRiskColors.current
@@ -127,35 +128,11 @@ fun HasilAnalisisScreen(
         )
     }
 
-    if (showSaveDialog) {
-        InfoDialog(
-            title = "Hasil Tersimpan",
-            onDismiss = {
-                showSaveDialog = false
-                // Simpan hasil analisis ke EmbryaRepository agar Pakar dapat memeriksanya di dashboard
-                val summaryText = when (riskLevel) {
-                    RiskLevel.GREEN -> "Kondisi Aman — Tidak ada tanda bahaya tercatat."
-                    RiskLevel.YELLOW -> "Waspada — Terdeteksi gejala yang memerlukan perhatian."
-                    RiskLevel.RED -> "Darurat — Tanda bahaya kehamilan terdeteksi!"
-                }
-                EmbryaRepository.updatePatientReport(
-                    patientId = "1",
-                    riskLevel = riskLevel,
-                    summary = summaryText
-                )
-                onSaveSuccess()
-            },
-            icon = Icons.Default.Save,
-            dismissText = "Buka pemeriksaan dan riwayat",
-            bodyText = "Hasil analisis terbaru telah disimpan secara lokal dan tersedia di bagian Riwayat Pemantauan."
-        )
-    }
-
     Scaffold(
         topBar = {
             EmbryaTopBar(
-                title = "Hasil Analisis SPKK",
-                subtitle = "Hasil klasifikasi kondisi kesehatan harian",
+                title = "Hasil pemeriksaan",
+                subtitle = "Simulasi lokal · Bukan diagnosis medis",
                 onBackClick = onBackClick
             )
         },
@@ -170,26 +147,13 @@ fun HasilAnalisisScreen(
                         .padding(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (riskLevel == RiskLevel.RED || riskLevel == RiskLevel.YELLOW) {
-                        val waText = if (riskLevel == RiskLevel.RED) "WA Nakes" else "WA Bidan"
-                        SecondaryButton(
-                            text = waText,
-                            onClick = { showWaDialog = true },
-                            modifier = Modifier.weight(1f)
-                        )
-                        PrimaryButton(
-                            text = "Simpan Rekap",
-                            onClick = { showSaveDialog = true },
-                            modifier = Modifier.weight(1f),
-                            containerColor = if (riskLevel == RiskLevel.RED) riskColors.red else TealPrimary
-                        )
+                    if (riskLevel == RiskLevel.RED) {
+                        PrimaryButton(text = "Bantuan Darurat", onClick = emergency,
+                            containerColor = riskColors.red, modifier = Modifier.weight(1f))
                     } else {
-                        PrimaryButton(
-                            text = "Simpan Riwayat",
-                            onClick = { showSaveDialog = true },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        SecondaryButton(text = "Catatan tambahan", onClick = optional, modifier = Modifier.weight(1f))
                     }
+                    PrimaryButton(text = "Selesai", onClick = onSaveSuccess, modifier = Modifier.weight(1f))
                 }
             }
         },
@@ -205,28 +169,32 @@ fun HasilAnalisisScreen(
         ) {
             // Banner Utama Klasifikasi Risiko Reusable
             RiskBanner(level = riskLevel)
-            if (riskLevel == RiskLevel.RED) PrimaryButton(text = "Bantuan Darurat", onClick = emergency)
-
-            // Legenda 3 Tingkat Risiko (menggunakan Column dengan spacedBy agar tidak pecah huruf)
-            EmbryaCard {
-                Text(
-                    text = "Legenda Tingkat Risiko SPKK",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    RiskBadge(level = RiskLevel.GREEN, customText = "Hijau = Aman")
-                    RiskBadge(level = RiskLevel.YELLOW, customText = "Kuning = Waspada")
-                    RiskBadge(level = RiskLevel.RED, customText = "Merah = Darurat")
+            check?.let { saved ->
+                EmbryaCard {
+                    Text(saved.displayTime(), fontWeight = FontWeight.Bold)
+                    Text(saved.details())
+                    ReviewSummary(saved)
+                    Spacer(Modifier.height(10.dp))
+                    Text("Alasan hasil simulasi", fontWeight = FontWeight.Bold)
+                    Text(when {
+                        com.example.embrya.model.SpkkEngine.highPressure(saved.sistolik, saved.diastolik) ->
+                            "Tekanan darah yang diisi memenuhi aturan merah."
+                        riskLevel == RiskLevel.GREEN && saved.gejala.isNotEmpty() ->
+                            "Hanya keluhan ringan yang tercatat. Jika keluhan menetap atau memburuk, hubungi Pakar."
+                        riskLevel == RiskLevel.GREEN ->
+                            "Ibu menyatakan tidak ada keluhan. Tidak ada pemicu risiko dari data yang diisi."
+                        riskLevel == RiskLevel.RED ->
+                            "Keluhan yang dipilih memenuhi aturan untuk pemeriksaan segera."
+                        saved.gejala.contains(com.example.embrya.model.Gejala.LAIN) ->
+                            "Keluhan lain perlu ditinjau Pakar. Sistem tidak menilai isi teks bebas."
+                        else -> "Keluhan yang dipilih perlu dikonsultasikan dengan Pakar."
+                    })
+                    if (saved.sistolik == null) Text("Tekanan darah tidak diisi dan tidak dinilai.", fontSize = 13.sp)
                 }
             }
-
-            // Peringatan Tren Otomatis (jika Kuning/Merah)
+            if (riskLevel != RiskLevel.GREEN) {
+                SecondaryButton(text = "Hubungi Pakar via WhatsApp", onClick = { showWaDialog = true })
+            }
             if (riskLevel == RiskLevel.YELLOW) {
                 EmbryaCard(
                     containerColor = riskColors.yellowContainer.copy(alpha = 0.4f),
@@ -235,21 +203,21 @@ fun HasilAnalisisScreen(
                     Row(verticalAlignment = Alignment.Top) {
                         Icon(
                             imageVector = Icons.Default.Warning,
-                            contentDescription = "Peringatan Tren Waspada",
+                            contentDescription = "Peringatan Waspada",
                             tint = riskColors.yellow,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Peringatan Tren Otomatis",
+                                text = "Tindak lanjut",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = riskColors.yellow
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Contoh tren 2 hari: keluhan menetap. Hubungi bidan untuk evaluasi lebih lanjut.",
+                                text = "Hubungi Pakar untuk evaluasi lebih lanjut.",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -264,21 +232,21 @@ fun HasilAnalisisScreen(
                     Row(verticalAlignment = Alignment.Top) {
                         Icon(
                             imageVector = Icons.Default.Error,
-                            contentDescription = "Peringatan Tren Bahaya",
+                            contentDescription = "Peringatan Bahaya",
                             tint = riskColors.red,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Peringatan Tren Otomatis",
+                                text = "Tindak lanjut",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = riskColors.red
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Contoh tren 3 hari: tanda bahaya berulang. Jangan menunggu balasan pesan, segera periksakan ke IGD!",
+                                text = "Jangan menunggu balasan pesan, segera periksakan ke IGD!",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Medium
@@ -307,14 +275,14 @@ fun HasilAnalisisScreen(
                         NumberedRecommendationItem(3, "Jika mudah dijangkau, bawa Buku KIA atau hasil kontrol terakhir.")
                     }
                     RiskLevel.YELLOW -> {
-                        NumberedRecommendationItem(1, "Hubungi bidan untuk membahas keluhan atau hasil pemeriksaan yang tercatat.")
+                        NumberedRecommendationItem(1, "Hubungi Pakar untuk membahas keluhan atau hasil pemeriksaan yang tercatat.")
                         NumberedRecommendationItem(2, "Minum sedikit demi sedikit jika mual. Catat perubahan keluhan.")
                         NumberedRecommendationItem(3, "Jika muncul tanda bahaya, segera cari pertolongan; jangan menunggu rekap.")
                     }
                     RiskLevel.GREEN -> {
-                        NumberedRecommendationItem(1, "Lanjutkan kontrol sesuai jadwal yang diberikan bidan atau dokter.")
+                        NumberedRecommendationItem(1, "Lanjutkan kontrol sesuai jadwal yang diberikan Pakar.")
                         NumberedRecommendationItem(2, "Konsumsi makanan bergizi seimbang dan minum air yang cukup.")
-                        NumberedRecommendationItem(3, "Catat keluhan baru dan pantau gerakan janin sesuai arahan tenaga kesehatan.")
+                        NumberedRecommendationItem(3, "Catat keluhan baru dan pantau gerakan janin sesuai arahan Pakar.")
                     }
                 }
             }
@@ -410,7 +378,7 @@ fun HasilAnalisisLegendNarrowPreview() {
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                RiskBadge(level = RiskLevel.GREEN, customText = "Hijau = Aman")
+                RiskBadge(level = RiskLevel.GREEN, customText = "Hijau = Risiko rendah")
                 RiskBadge(level = RiskLevel.YELLOW, customText = "Kuning = Waspada")
                 RiskBadge(level = RiskLevel.RED, customText = "Merah = Darurat")
             }

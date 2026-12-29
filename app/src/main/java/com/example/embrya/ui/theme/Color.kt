@@ -3,15 +3,15 @@ package com.example.embrya.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // ==== Brand: Primary (Ibu Hamil) — teal gelap ====
-val TealPrimary = Color(0xFF39511C)
+val TealPrimary = Color(0xFF126455)
 val TealOnPrimary = Color(0xFFFFFFFF)
-val TealPrimaryContainer = Color(0xFFF2B9C6)
-val TealOnPrimaryContainer = Color(0xFF26301E)
+val TealPrimaryContainer = Color(0xFFD8F0E6)
+val TealOnPrimaryContainer = Color(0xFF173832)
 
-// ==== Brand: Pakar / Tenaga Kesehatan — Navy ====
-val NavyPrimary = Color(0xFF39511C)
+// ==== Brand: Pakar — Navy ====
+val NavyPrimary = Color(0xFF203E56)
 val NavyOnPrimary = Color(0xFFFFFFFF)
-val NavyContainer = Color(0xFFF2B9C6)
+val NavyContainer = Color(0xFFDAEAF6)
 val NavyOnContainer = Color(0xFF001944)
 
 val TealSecondary = Color(0xFF4A635F)
@@ -25,13 +25,13 @@ val TealTertiaryContainer = Color(0xFFCCE5FF)
 val TealOnTertiaryContainer = Color(0xFF001E31)
 
 // ==== Netral / permukaan ====
-val BackgroundLight = Color(0xFFFCF5F7)
-val OnBackgroundLight = Color(0xFF26301E)
+val BackgroundLight = Color(0xFFF5F8F6)
+val OnBackgroundLight = Color(0xFF173832)
 val SurfaceLight = Color(0xFFFFFFFF)
-val OnSurfaceLight = Color(0xFF26301E)
+val OnSurfaceLight = Color(0xFF173832)
 val SurfaceVariantLight = Color(0xFFDAE5E2)
-val OnSurfaceVariantLight = Color(0xFF4A5041)
-val OutlineLight = Color(0xFF6F7977)
+val OnSurfaceVariantLight = Color(0xFF506560)
+val OutlineLight = Color(0xFF71867E)
 val ErrorLight = Color(0xFFBA1A1A)
 val OnErrorLight = Color(0xFFFFFFFF)
 val ErrorContainerLight = Color(0xFFFFDAD6)
@@ -55,9 +55,9 @@ val TealOnTertiaryContainerDark = Color(0xFFCCE5FF)
 
 val BackgroundDark = Color(0xFF101413)
 val OnBackgroundDark = Color(0xFFE0E3E1)
-val SurfaceDark = Color(0xFF26301E)
+val SurfaceDark = Color(0xFF173832)
 val OnSurfaceDark = Color(0xFFE0E3E1)
-val SurfaceVariantDark = Color(0xFF4A5041)
+val SurfaceVariantDark = Color(0xFF506560)
 val OnSurfaceVariantDark = Color(0xFFBEC9C6)
 val OutlineDark = Color(0xFF899390)
 val ErrorDark = Color(0xFFFFB4AB)

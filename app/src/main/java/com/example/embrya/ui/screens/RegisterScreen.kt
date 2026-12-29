@@ -55,6 +55,7 @@ import java.util.Calendar
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RegisterScreen(
+    initialRole: String,
     authViewModel: AuthViewModel,
     onRegisterSuccess: (String) -> Unit,
     onBackToLogin: () -> Unit,
@@ -62,9 +63,8 @@ fun RegisterScreen(
 ) {
     val context = LocalContext.current
     val authState by authViewModel.uiState.collectAsState()
-    val pakarList by authViewModel.pakarList.collectAsState()
 
-    var role by remember { mutableStateOf("IBU_HAMIL") }
+    var role by androidx.compose.runtime.saveable.rememberSaveable(initialRole) { mutableStateOf(initialRole) }
     var namaLengkap by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -73,10 +73,8 @@ fun RegisterScreen(
 
     // Ibu Hamil fields
     val todayMillis = System.currentTimeMillis()
-    val todayEpoch = todayMillis / 86400000L
+    val todayEpoch = com.example.embrya.util.DateUtils.todayEpochDay()
     var hphtEpoch by remember { mutableLongStateOf(todayEpoch - (28 * 7)) } // default 28 minggu lalu
-    var selectedPakarId by remember { mutableStateOf<Long?>(null) }
-    var expandedPakarDropdown by remember { mutableStateOf(false) }
 
     // Pakar fields
     var invitationCode by remember { mutableStateOf("") }
@@ -87,7 +85,7 @@ fun RegisterScreen(
     when (authState) {
         is AuthUiState.Success -> {
             val roleStr = (authState as AuthUiState.Success).role
-            onRegisterSuccess(roleStr)
+            androidx.compose.runtime.LaunchedEffect(authState) { onRegisterSuccess(roleStr) }
         }
         is AuthUiState.Error -> {
             errorMessage = (authState as AuthUiState.Error).message
@@ -147,7 +145,7 @@ fun RegisterScreen(
                             selected = role == "PAKAR",
                             onClick = { role = "PAKAR" }
                         )
-                        Text(text = "Pakar / Nakes", fontWeight = FontWeight.SemiBold)
+                        Text(text = "Pakar", fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -208,80 +206,27 @@ fun RegisterScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    val cal = Calendar.getInstance().apply { timeInMillis = hphtEpoch * 86400000L }
+                    val cal = com.example.embrya.util.DateUtils.calendarOf(hphtEpoch)
                     val formattedHpht = String.format("%02d/%02d/%d", cal.get(Calendar.DAY_OF_MONTH), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.YEAR))
 
-                    OutlinedTextField(
-                        value = formattedHpht,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Pilih Tanggal HPHT") },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                DatePickerDialog(
-                                    context,
-                                    { _, year, month, dayOfMonth ->
-                                        val chosenCal = Calendar.getInstance().apply {
-                                            set(year, month, dayOfMonth, 0, 0, 0)
-                                            set(Calendar.MILLISECOND, 0)
-                                        }
-                                        hphtEpoch = chosenCal.timeInMillis / 86400000L
-                                    },
-                                    cal.get(Calendar.YEAR),
-                                    cal.get(Calendar.MONTH),
-                                    cal.get(Calendar.DAY_OF_MONTH)
-                                ).apply {
-                                    datePicker.maxDate = System.currentTimeMillis()
-                                    datePicker.minDate = System.currentTimeMillis() - (42L * 7 * 24 * 60 * 60 * 1000)
-                                }.show()
-                            },
-                        trailingIcon = {
-                            IconButton(onClick = {}) {
-                                Icon(Icons.Default.CalendarMonth, contentDescription = "Pilih Tanggal HPHT")
-                            }
+                    androidx.compose.material3.OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            DatePickerDialog(context, { _, year, month, day ->
+                                hphtEpoch = com.example.embrya.util.DateUtils.epochDayOf(year, month, day)
+                            }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).apply {
+                                datePicker.maxDate = System.currentTimeMillis()
+                                datePicker.minDate = System.currentTimeMillis() - 294L * 86400000L
+                            }.show()
+                        },
+                        content = {
+                            Icon(Icons.Default.CalendarMonth, contentDescription = "Pilih tanggal HPHT")
+                            Text("  $formattedHpht")
                         },
                         shape = RoundedCornerShape(12.dp)
                     )
 
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = "Pilih Pakar Pemantau",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    ExposedDropdownMenuBox(
-                        expanded = expandedPakarDropdown,
-                        onExpandedChange = { expandedPakarDropdown = !expandedPakarDropdown }
-                    ) {
-                        OutlinedTextField(
-                            value = pakarList.firstOrNull { it.id == selectedPakarId }?.namaLengkap ?: "Pilih Dokter / Bidan",
-                            onValueChange = {},
-                            readOnly = true,
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedPakarDropdown) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor(),
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        ExposedDropdownMenu(
-                            expanded = expandedPakarDropdown,
-                            onDismissRequest = { expandedPakarDropdown = false }
-                        ) {
-                            pakarList.forEach { pakar ->
-                                DropdownMenuItem(
-                                    text = { Text(pakar.namaLengkap) },
-                                    onClick = {
-                                        selectedPakarId = pakar.id
-                                        expandedPakarDropdown = false
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    Text("Pemantauan tim Pakar bersifat opsional. Ibu dapat memberi atau mencabut izin di Profil setelah masuk.", modifier = Modifier.padding(top = 12.dp))
                 } else {
                     Spacer(modifier = Modifier.height(14.dp))
                     OutlinedTextField(
@@ -319,7 +264,8 @@ fun RegisterScreen(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 PrimaryButton(
-                    text = "Daftar Akun",
+                    text = if (authState is AuthUiState.Loading) "Mohon tunggu…" else "Daftar Akun",
+                    enabled = authState !is AuthUiState.Loading,
                     onClick = {
                         errorMessage = null
                         authViewModel.register(
@@ -330,7 +276,7 @@ fun RegisterScreen(
                             confirmPassword = confirmPassword,
                             noWhatsApp = noWhatsApp.ifBlank { null },
                             hpht = if (role == "IBU_HAMIL") hphtEpoch else null,
-                            pakarId = if (role == "IBU_HAMIL") selectedPakarId else null,
+                            pakarId = null,
                             invitationCode = invitationCode
                         )
                     }

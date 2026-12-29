@@ -1,6 +1,12 @@
 package com.example.embrya
 
+import androidx.navigation.toRoute
 import android.os.Bundle
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -25,7 +31,7 @@ import kotlinx.serialization.Serializable
 object Login
 
 @Serializable
-object Register
+data class Register(val role: String)
 
 @Serializable
 object IbuHamilMain
@@ -35,7 +41,8 @@ object PakarMain
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        // A process restart has no in-memory Auth token. Never restore a protected route then.
+        super.onCreate(if ((application as EmbryaApplication).container.cloud.authenticated) savedInstanceState else null)
         enableEdgeToEdge()
         val appContainer = (application as EmbryaApplication).container
         setContent {
@@ -53,70 +60,92 @@ fun EmbryaApp(appContainer: AppContainer, modifier: Modifier = Modifier) {
         factory = AuthViewModel.provideFactory(appContainer.authRepository, appContainer.sessionManager)
     )
 
-    NavHost(
-        navController = navController,
-        startDestination = Login,
-        modifier = modifier.fillMaxSize()
-    ) {
-        composable<Login> {
-            LoginScreen(
-                authViewModel = authViewModel,
-                onLoginSuccess = { role ->
-                    if (role == "PAKAR") {
-                        navController.navigate(PakarMain) {
-                            popUpTo(Login) { inclusive = true }
-                        }
-                    } else {
-                        navController.navigate(IbuHamilMain) {
-                            popUpTo(Login) { inclusive = true }
-                        }
-                    }
-                },
-                onNavigateToRegister = {
-                    navController.navigate(Register)
+    val auth = authViewModel.uiState.collectAsState().value
+    val lifecycle = (androidx.compose.ui.platform.LocalContext.current as ComponentActivity).lifecycle
+    LaunchedEffect(auth) {
+        if (auth is com.example.embrya.ui.viewmodel.AuthUiState.Success) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    appContainer.cloud.refresh()
+                    delay(5000)
                 }
-            )
+            }
         }
-        composable<Register> {
-            RegisterScreen(
-                authViewModel = authViewModel,
-                onRegisterSuccess = { role ->
-                    if (role == "PAKAR") {
-                        navController.navigate(PakarMain) {
-                            popUpTo(Login) { inclusive = true }
+    }
+    androidx.compose.foundation.layout.Column(modifier.fillMaxSize()) {
+        val notice = appContainer.cloud.status.collectAsState().value
+        if (notice.isNotBlank()) androidx.compose.material3.Text(notice,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.error)
+        NavHost(
+            navController = navController,
+            startDestination = Login,
+            modifier = Modifier.weight(1f)
+        ) {
+            composable<Login> {
+                LoginScreen(
+                    authViewModel = authViewModel,
+                    onLoginSuccess = { role ->
+                        if (role == "PAKAR") {
+                            navController.navigate(PakarMain) {
+                                popUpTo(Login) { inclusive = true }
+                            }
+                        } else {
+                            navController.navigate(IbuHamilMain) {
+                                popUpTo(Login) { inclusive = true }
+                            }
                         }
-                    } else {
-                        navController.navigate(IbuHamilMain) {
-                            popUpTo(Login) { inclusive = true }
+                    },
+                    onNavigateToRegister = {
+                        navController.navigate(Register(it))
+                    }
+                )
+            }
+            composable<Register> { entry ->
+                RegisterScreen(
+                    initialRole = entry.toRoute<Register>().role,
+                    authViewModel = authViewModel,
+                    onRegisterSuccess = { role ->
+                        if (role == "PAKAR") {
+                            navController.navigate(PakarMain) {
+                                popUpTo(Login) { inclusive = true }
+                            }
+                        } else {
+                            navController.navigate(IbuHamilMain) {
+                                popUpTo(Login) { inclusive = true }
+                            }
+                        }
+                    },
+                    onBackToLogin = {
+                        navController.popBackStack()
+                    }
+                )
+            }
+            composable<IbuHamilMain> {
+                IbuHamilMainScreen(
+                    appContainer = appContainer,
+                    onLogout = {
+                        authViewModel.logout {
+                            navController.navigate(Login) {
+                                popUpTo(IbuHamilMain) { inclusive = true }
+                                launchSingleTop = true
+                            }
                         }
                     }
-                },
-                onBackToLogin = {
-                    navController.popBackStack()
-                }
-            )
-        }
-        composable<IbuHamilMain> {
-            IbuHamilMainScreen(
-                appContainer = appContainer,
-                onLogout = {
-                    authViewModel.logout()
-                    navController.navigate(Login) {
-                        popUpTo(IbuHamilMain) { inclusive = true }
+                )
+            }
+            composable<PakarMain> {
+                PakarMainScreen(
+                    appContainer = appContainer,
+                    onLogout = {
+                        authViewModel.logout {
+                            navController.navigate(Login) {
+                                popUpTo(PakarMain) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
                     }
-                }
-            )
-        }
-        composable<PakarMain> {
-            PakarMainScreen(
-                appContainer = appContainer,
-                onLogout = {
-                    authViewModel.logout()
-                    navController.navigate(Login) {
-                        popUpTo(PakarMain) { inclusive = true }
-                    }
-                }
-            )
+                )
+            }
         }
     }
 }

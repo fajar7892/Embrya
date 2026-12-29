@@ -44,7 +44,7 @@ fun EmbryaTopBar(
             Column {
                 Text(
                     text = title,
-                    fontSize = 18.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = contentColor,
                     maxLines = 1,
@@ -53,7 +53,7 @@ fun EmbryaTopBar(
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Normal,
                         color = contentColor.copy(alpha = 0.85f),
                         maxLines = 1,
@@ -78,11 +78,11 @@ fun EmbryaTopBar(
                 actions()
             }
             if (onProfileClick != null) {
-                androidx.compose.material3.FilledIconButton(onClick = onProfileClick, colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFF2B9C6))) {
+                androidx.compose.material3.FilledIconButton(onClick = onProfileClick, colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                     Icon(
                         imageVector = Icons.Default.AccountCircle,
                         contentDescription = "Profil Pengguna",
-                        tint = Color(0xFF39511C),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -125,7 +125,7 @@ fun EmbryaTopBarNavyPreview() {
     EmbryaTheme {
         EmbryaTopBar(
             title = "EMBRYA KLINIS",
-            subtitle = "Dashboard Pakar — dr. Andini, Sp.OG",
+            subtitle = "Dashboard Pakar",
             isNavy = true,
             onLogoutClick = {}
         )

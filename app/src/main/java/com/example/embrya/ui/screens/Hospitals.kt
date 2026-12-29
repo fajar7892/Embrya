@@ -62,11 +62,11 @@ internal fun Hospitals(user: UserEntity, dao: EmbryaDao, entries: List<JournalEn
         var number by remember { mutableStateOf(prefs.getString("midwife","").orEmpty()) }
         var edit by remember { mutableStateOf(number.isEmpty()) }
         if (edit) {
-            OutlinedTextField(number, { number = it }, Modifier.fillMaxWidth(), label = { Text("Nomor bidan") })
+            OutlinedTextField(number, { number = it }, Modifier.fillMaxWidth(), label = { Text("Nomor Pakar") })
             Action("Simpan nomor", blush, validPhone(number)) { prefs.edit().putString("midwife", number).apply(); edit = false }
         } else {
-            Action("Telepon Bidan") { ctx.launchExternal(Intent.ACTION_DIAL, "tel:$number") }
-            TextButton(onClick = { edit = true }) { Text("Ubah nomor bidan") }
+            Action("Telepon Pakar") { ctx.launchExternal(Intent.ACTION_DIAL, "tel:$number") }
+            TextButton(onClick = { edit = true }) { Text("Ubah nomor Pakar") }
         }
     } else {
         Text("Rumah sakit rujukan", fontSize = 24.sp)
@@ -142,13 +142,23 @@ internal fun PatientJournal(user: UserEntity, container: AppContainer) {
     val dao = container.dao
     val entries by remember(user.id) { dao.journal(user.id) }.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
-    var mode by remember(user.id) { mutableIntStateOf(0) }
-    Choices(listOf("Ringkasan","Aktivitas"), if (mode == 0) 0 else 1) { mode = it }
-    if (mode == 0) return
+    var mode by remember(user.id) { mutableIntStateOf(1) }
+    val now = System.currentTimeMillis()
+    val (recent, older) = entries.filter { it.kind == "activity" && it.timestamp <= now }
+        .partition { now - it.timestamp <= 86400000L }
+    var expanded by rememberSaveable(user.id) { mutableStateOf(false) }
     EmbryaCard {
         Text("Aktivitas 24 jam terakhir", fontWeight = FontWeight.Bold)
-        Text(entries.filter { it.kind == "activity" && System.currentTimeMillis()-it.timestamp in 0L..86400000L }
-            .joinToString("\n") { it.description() }.ifEmpty { "Belum ada aktivitas" })
+        if (recent.isEmpty()) Text("Belum ada aktivitas dalam 24 jam terakhir.")
+        recent.forEach { Text(stamp(it.timestamp) + " · " + it.description(), Modifier.padding(vertical = 6.dp)) }
+        if (older.isNotEmpty()) {
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Tutup riwayat" else "Riwayat sebelumnya (${older.size})")
+            }
+            if (expanded) older.forEach {
+                Text(stamp(it.timestamp) + " · " + it.description(), Modifier.padding(vertical = 6.dp))
+            }
+        }
         entries.filter { it.kind == "feedback" || it.kind == "suggestion" }.forEach { Text(it.title) }
     }
     when (mode) {

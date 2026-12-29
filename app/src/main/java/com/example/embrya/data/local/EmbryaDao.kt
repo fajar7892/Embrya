@@ -9,6 +9,39 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface EmbryaDao {
+    @Query("DELETE FROM users WHERE id=:id AND role='IBU_HAMIL'")
+    suspend fun removeCachedPatient(id: Long)
+    @Query("DELETE FROM instruksi_medis WHERE pasienId=:id")
+    suspend fun clearInstructions(id: Long)
+    @Query("DELETE FROM reminders WHERE userId=:id")
+    suspend fun clearReminders(id: Long)
+    @Query("""UPDATE daily_checks SET automaticRisk=COALESCE(automaticRisk,risiko),
+        risiko=:risk,reviewerId=:actor,reviewerName=:name,reviewNote=:note,reviewedAt=:time
+        WHERE id=:key AND userId=:patient""")
+    suspend fun applyTeamReview(key: Long, patient: Long, actor: Long, name: String,
+        risk: String, note: String, time: Long)
+
+    @androidx.room.Upsert
+    suspend fun cacheProfiles(profiles: List<UserEntity>)
+
+    @Query("SELECT * FROM supplement_logs WHERE userId=:id ORDER BY id")
+    suspend fun supplements(id: Long): List<SupplementLogEntity>
+
+    @Query("DELETE FROM journal WHERE userId=:id")
+    suspend fun clearJournal(id: Long)
+
+    @Query("DELETE FROM photo_attachments WHERE userId=:id")
+    suspend fun clearPhotos(id: Long)
+
+    @Query("DELETE FROM daily_checks WHERE userId=:id")
+    suspend fun clearChecks(id: Long)
+
+    @Query("DELETE FROM weekly_recaps WHERE userId=:id")
+    suspend fun clearRecaps(id: Long)
+
+    @Query("DELETE FROM supplement_logs WHERE userId=:id")
+    suspend fun clearSupplements(id: Long)
+
     @androidx.room.Transaction
     suspend fun removeHospital(entry: JournalEntry, replacement: JournalEntry?) {
         deleteEntry(entry)
@@ -51,14 +84,26 @@ interface EmbryaDao {
     @Update
     suspend fun updateUser(user: UserEntity)
 
+    @Query("""
+        UPDATE daily_checks SET automaticRisk = COALESCE(automaticRisk, risiko),
+            risiko = :level, reviewNote = TRIM(:note), reviewedAt = :time, reviewerId = :expert,
+            reviewerName = (SELECT namaLengkap FROM users WHERE id = :expert)
+        WHERE id = :checkId AND userId = :patient AND :level IN ('GREEN','YELLOW','RED')
+          AND LENGTH(TRIM(:note)) > 0
+          AND EXISTS (SELECT 1 FROM users WHERE id = :patient AND pakarId = :expert)
+          AND EXISTS (SELECT 1 FROM users WHERE id = :expert AND role = 'PAKAR')
+    """)
+    suspend fun reviewCheck(checkId: Long, patient: Long, expert: Long, level: String,
+                            note: String, time: Long): Int
+
     // DailyCheck
-    @Query("SELECT * FROM daily_checks WHERE userId = :userId ORDER BY tanggal DESC")
+    @Query("SELECT * FROM daily_checks WHERE userId = :userId ORDER BY tanggal DESC, createdAt DESC, id DESC")
     suspend fun getDailyChecksForUser(userId: Long): List<DailyCheckEntity>
 
-    @Query("SELECT * FROM daily_checks WHERE userId = :userId ORDER BY tanggal DESC")
+    @Query("SELECT * FROM daily_checks WHERE userId = :userId ORDER BY tanggal DESC, createdAt DESC, id DESC")
     fun observeDailyChecksForUser(userId: Long): Flow<List<DailyCheckEntity>>
 
-    @Query("SELECT * FROM daily_checks WHERE userId = :userId AND tanggal = :tanggal LIMIT 1")
+    @Query("SELECT * FROM daily_checks WHERE userId = :userId AND tanggal = :tanggal ORDER BY createdAt DESC, id DESC LIMIT 1")
     suspend fun getDailyCheckForDate(userId: Long, tanggal: Long): DailyCheckEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

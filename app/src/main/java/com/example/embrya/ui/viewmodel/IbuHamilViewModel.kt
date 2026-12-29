@@ -59,7 +59,7 @@ class IbuHamilViewModel(
             _currentUser.value = user
 
             val checks = dao.getDailyChecksForUser(userId)
-            val todayEpoch = System.currentTimeMillis() / 86400000L
+            val todayEpoch = com.example.embrya.util.DateUtils.todayEpochDay()
             _latestDailyCheck.value = checks.firstOrNull { it.tanggal == todayEpoch } ?: checks.firstOrNull()
 
             val suppLog = dao.getSupplementLog(userId, todayEpoch)
@@ -76,7 +76,7 @@ class IbuHamilViewModel(
 
     fun markSupplementToday(taken: Boolean) {
         viewModelScope.launch {
-            val todayEpoch = System.currentTimeMillis() / 86400000L
+            val todayEpoch = com.example.embrya.util.DateUtils.todayEpochDay()
             dao.insertSupplementLog(
                 SupplementLogEntity(
                     userId = userId,
@@ -110,23 +110,16 @@ class IbuHamilViewModel(
         sistolik: Int?,
         diastolik: Int?,
         selectedWeek: Int? = null,
+        rules: List<com.example.embrya.model.SpkkRule> = emptyList(),
         onSaved: (DailyCheckEntity) -> Unit
     ) {
         viewModelScope.launch {
             val user = _currentUser.value
             val currentWeek = if (user?.hpht != null) PregnancyUtils.pregnancyWeeks(user.hpht) else 28
-            val risk = SpkkEngine.evaluateSymptoms(checklist, sistolik ?: 118, diastolik ?: 76)
-            val todayEpoch = System.currentTimeMillis() / 86400000L
-
-            val symptomsList = mutableListOf<String>()
-            if (checklist.mualMuntah) symptomsList.add("Mual muntah terus-menerus")
-            if (checklist.pusingHebat) symptomsList.add("Pusing hebat")
-            if (checklist.pandanganKabur) symptomsList.add("Pandangan kabur")
-            if (checklist.bengkakWajahJari) symptomsList.add("Bengkak wajah/jari")
-            if (checklist.gerakanJaninBerkurang) symptomsList.add("Gerakan janin berkurang")
-            if (checklist.perdarahanFlek) symptomsList.add("Perdarahan/flek")
-            if (checklist.lemasBerat) symptomsList.add("Lemas berat")
-
+            val todayEpoch = com.example.embrya.util.DateUtils.todayEpochDay()
+            val symptomsList = com.example.embrya.model.Gejala.dari(checklist)
+            val history = dao.getDailyChecksForUser(userId).distinctBy { it.tanggal }.associate { it.tanggal to it.gejala }
+            val result = SpkkEngine.evaluate(checklist, sistolik, diastolik, todayEpoch, history, rules)
             val entity = DailyCheckEntity(
                 userId = userId,
                 tanggal = todayEpoch,
@@ -134,11 +127,11 @@ class IbuHamilViewModel(
                 gejala = symptomsList,
                 minumSuplemen = checklist.minumTtdHariIni,
                 polaMakan = checklist.makanGiziSeimbang,
-                catatan = checklist.catatanTambahan,
+                catatan = (listOf(checklist.catatanTambahan) + result.matchedRules.map { "Simulasi: $it" }).filter { it.isNotBlank() }.joinToString(" · "),
                 beratBadanKg = weightKg,
                 sistolik = sistolik,
                 diastolik = diastolik,
-                risiko = risk.name
+                risiko = result.riskLevel.name
             )
             val id = dao.insertDailyCheck(entity)
             val saved = entity.copy(id = id)

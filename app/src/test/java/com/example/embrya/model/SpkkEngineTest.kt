@@ -6,6 +6,17 @@ import org.junit.Test
 class SpkkEngineTest {
 
     @Test
+    fun mildSymptomsRespectHigherPriority() {
+        val mild = SymptomChecklist(mualRingan = true, kembungRingan = true, sendawa = true)
+        assertEquals(RiskLevel.GREEN, SpkkEngine.evaluateSymptoms(mild))
+        assertEquals(RiskLevel.YELLOW, SpkkEngine.evaluateSymptoms(mild.copy(lainnya = true)))
+        assertEquals(RiskLevel.RED, SpkkEngine.evaluateSymptoms(mild.copy(pandanganKabur = true)))
+        assertEquals(RiskLevel.RED, SpkkEngine.evaluateSymptoms(mild, 140, 80))
+        assertEquals(RiskLevel.YELLOW, SpkkEngine.evaluateSymptoms(mild, isConsecutiveSymptoms2Days = true))
+        assertEquals(RiskLevel.YELLOW, SpkkEngine.evaluateSymptoms(SymptomChecklist(lainnya = true)))
+        assertEquals(RiskLevel.RED, SpkkEngine.evaluateSymptoms(SymptomChecklist(bengkakBerat = true)))
+    }
+    @Test
     fun evaluateSymptoms_noSymptomsAndNormalBp_returnsGreen() {
         val checklist = SymptomChecklist()
         val result = SpkkEngine.evaluateSymptoms(
@@ -60,10 +71,10 @@ class SpkkEngineTest {
     }
 
     @Test
-    fun evaluateSymptoms_mualMuntah_returnsYellow() {
+    fun evaluateSymptoms_mualMuntah_returnsRed() {
         val checklist = SymptomChecklist(mualMuntah = true)
         val result = SpkkEngine.evaluateSymptoms(checklist)
-        assertEquals(RiskLevel.YELLOW, result)
+        assertEquals(RiskLevel.RED, result)
     }
 
     @Test
@@ -74,10 +85,10 @@ class SpkkEngineTest {
     }
 
     @Test
-    fun evaluateSymptoms_lemasBerat_returnsYellow() {
+    fun evaluateSymptoms_lemasBerat_returnsRed() {
         val checklist = SymptomChecklist(lemasBerat = true)
         val result = SpkkEngine.evaluateSymptoms(checklist)
-        assertEquals(RiskLevel.YELLOW, result)
+        assertEquals(RiskLevel.RED, result)
     }
 
     @Test
@@ -91,17 +102,17 @@ class SpkkEngineTest {
     }
 
     @Test
-    fun evaluateSymptoms_pusingHebatOnly_returnsYellow() {
+    fun evaluateSymptoms_pusingHebatOnly_returnsRed() {
         val checklist = SymptomChecklist(pusingHebat = true, pandanganKabur = false)
         val result = SpkkEngine.evaluateSymptoms(checklist)
-        assertEquals(RiskLevel.YELLOW, result)
+        assertEquals(RiskLevel.RED, result)
     }
 
     @Test
-    fun evaluateSymptoms_pandanganKaburOnly_returnsYellow() {
+    fun evaluateSymptoms_pandanganKaburOnly_returnsRed() {
         val checklist = SymptomChecklist(pusingHebat = false, pandanganKabur = true)
         val result = SpkkEngine.evaluateSymptoms(checklist)
-        assertEquals(RiskLevel.YELLOW, result)
+        assertEquals(RiskLevel.RED, result)
     }
 
     @Test

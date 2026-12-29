@@ -29,22 +29,8 @@ class AuthViewModel(
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.Idle)
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
-    private val _pakarList = MutableStateFlow<List<UserEntity>>(emptyList())
-    val pakarList: StateFlow<List<UserEntity>> = _pakarList.asStateFlow()
-
-    init {
-        loadPakar()
-    }
-
-    fun loadPakar() {
-        viewModelScope.launch {
-            try {
-                _pakarList.value = authRepository.getListPakar()
-            } catch (_: Exception) {}
-        }
-    }
-
     fun login(email: String, password: String) {
+        if (_uiState.value is AuthUiState.Loading) return
         viewModelScope.launch {
             _uiState.value = AuthUiState.Loading
             val result = authRepository.login(email, password)
@@ -53,9 +39,8 @@ class AuthViewModel(
                     sessionManager.saveUserId(user.id)
                     _uiState.value = AuthUiState.Success(user.id, user.role)
                 },
-                onFailure = { _ ->
-                    // Pesan error login sama untuk email salah dan password salah (keamanan)
-                    _uiState.value = AuthUiState.Error("Email atau kata sandi salah")
+                onFailure = { error ->
+                    _uiState.value = AuthUiState.Error(error.message ?: "Gagal masuk")
                 }
             )
         }
@@ -72,11 +57,12 @@ class AuthViewModel(
         pakarId: Long?,
         invitationCode: String
     ) {
+        if (_uiState.value is AuthUiState.Loading) return
         if (password != confirmPassword) {
             _uiState.value = AuthUiState.Error("Konfirmasi kata sandi tidak cocok")
             return
         }
-        if (role == "PAKAR" && invitationCode != com.example.embrya.BuildConfig.EXPERT_INVITATION_CODE) {
+        if (role == "PAKAR" && invitationCode.isBlank()) {
             _uiState.value = AuthUiState.Error("Kode undangan pakar tidak valid")
             return
         }
@@ -90,7 +76,8 @@ class AuthViewModel(
                 password = password,
                 noWhatsApp = noWhatsApp,
                 hpht = hpht,
-                pakarId = pakarId
+                pakarId = pakarId,
+                invitationCode = invitationCode.trim()
             )
             result.fold(
                 onSuccess = { id ->
@@ -104,10 +91,12 @@ class AuthViewModel(
         }
     }
 
-    fun logout() {
+    fun logout(onCleared: () -> Unit) {
         viewModelScope.launch {
-            sessionManager.clearSession()
             _uiState.value = AuthUiState.Idle
+            authRepository.disconnect()
+            sessionManager.clearSession()
+            onCleared()
         }
     }
 

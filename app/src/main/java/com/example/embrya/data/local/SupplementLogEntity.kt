@@ -8,6 +8,7 @@ import androidx.room.PrimaryKey
     tableName = "supplement_logs",
     indices = [Index(value = ["userId", "tanggal"], unique = true)]
 )
+@kotlinx.serialization.Serializable
 data class SupplementLogEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,

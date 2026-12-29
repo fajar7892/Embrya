@@ -8,6 +8,7 @@ import androidx.room.PrimaryKey
     tableName = "reminders",
     indices = [Index(value = ["userId"])]
 )
+@kotlinx.serialization.Serializable
 data class ReminderEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,

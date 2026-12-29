@@ -1,4 +1,16 @@
 package com.example.embrya.ui.screens
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
@@ -61,6 +73,10 @@ import java.util.Date
 
 @Composable
 fun BerandaIbuHamilScreen(
+    profile: Boolean,
+    week: Int,
+    updateWeek: (Int) -> Unit,
+    navigate: (Int) -> Unit,
     currentUser: UserEntity?,
     appContainer: AppContainer,
     onNavigateToCekKeluhan: () -> Unit,
@@ -70,26 +86,28 @@ fun BerandaIbuHamilScreen(
 ) {
     val userId = currentUser?.id ?: 0L
     val viewModel: IbuHamilViewModel = viewModel(
-        factory = IbuHamilViewModel.provideFactory(appContainer.dao, userId)
+        key = "ibu-$userId", factory = IbuHamilViewModel.provideFactory(appContainer.dao, userId)
     )
 
     val latestCheck by viewModel.latestDailyCheck.collectAsState()
     val supplementTaken by viewModel.supplementTakenToday.collectAsState()
     val weeklyRecap by viewModel.weeklyRecapStatus.collectAsState()
-    val reminders by viewModel.reminders.collectAsState()
+    val reminders by remember(userId) { appContainer.dao.observeRemindersForUser(userId) }.collectAsState(emptyList())
+    val messages by remember(userId) { appContainer.dao.observeInstruksiForPatient(userId) }.collectAsState(emptyList())
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.runtime.LaunchedEffect(userId, appContainer.cloud.generation.collectAsState().value) { viewModel.loadData() }
 
-    var showProfileDialog by remember { mutableStateOf(false) }
 
     val hpht = currentUser?.hpht
-    val pregnancyWeeks = if (hpht != null) PregnancyUtils.pregnancyWeeks(hpht) else 28
+    val pregnancyWeeks = week
     val hplEpoch = if (hpht != null) PregnancyUtils.estimatedDueDate(hpht) else 0L
     val hplDateStr = if (hplEpoch > 0) {
-        val cal = java.util.Calendar.getInstance().apply { timeInMillis = hplEpoch * 86400000L }
+        val cal = com.example.embrya.util.DateUtils.calendarOf(hplEpoch)
         String.format("%02d/%02d/%d", cal.get(java.util.Calendar.DAY_OF_MONTH), cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.YEAR))
     } else "-"
 
     val hphtStr = if (hpht != null) {
-        val cal = java.util.Calendar.getInstance().apply { timeInMillis = hpht * 86400000L }
+        val cal = com.example.embrya.util.DateUtils.calendarOf(hpht)
         String.format("%02d/%02d/%d", cal.get(java.util.Calendar.DAY_OF_MONTH), cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.YEAR))
     } else "-"
 
@@ -105,17 +123,11 @@ fun BerandaIbuHamilScreen(
     val riskColors = LocalRiskColors.current
     val scrollState = rememberScrollState()
 
-    if (showProfileDialog) {
-        InfoDialog(
-            title = "Profil Ibu Hamil",
-            onDismiss = { showProfileDialog = false },
-            icon = Icons.Default.AccountCircle,
-            dismissText = "Tutup",
-            content = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+    if (profile) {
+        Column(modifier.fillMaxSize().verticalScroll(scrollState).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Profil", style = MaterialTheme.typography.headlineMedium)
+            EmbryaCard {
                     Text(
                         text = "Nama: ${currentUser?.namaLengkap ?: "Ibu Siti Aminah"}",
                         fontWeight = FontWeight.SemiBold,
@@ -136,32 +148,31 @@ fun BerandaIbuHamilScreen(
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    TextButton(
-                        onClick = {
-                            showProfileDialog = false
-                            onLogout()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Keluar dari akun",
-                            color = MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
             }
-        )
+            var editing by remember { mutableStateOf(false) }
+            Action("Atur usia kehamilan", blush) { editing = !editing }
+            if (editing) {
+                Text("Penyesuaian untuk sesi ini. HPHT dan HPL tetap.")
+                PairActions("− 1 minggu", "+ 1 minggu", a = { updateWeek((week - 1).coerceAtLeast(4)) },
+                    b = { updateWeek((week + 1).coerceAtMost(42)) })
+            }
+            MonitoringConsent(appContainer)
+            Action("Riwayat cek keluhan", Color.White) { openTool("Riwayat cek keluhan") }
+            Action("Riwayat pemantauan", Color.White) { openTool("Riwayat") }
+            Action("Persiapan persalinan", Color.White) { openTool("Persiapan Persalinan") }
+            TextButton(onClick = onLogout) { Text("Keluar dari akun", color = MaterialTheme.colorScheme.error) }
+        }
+        return
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val schedule = context.getSharedPreferences("routine_$userId", 0).getString("anc", null)
 
     Scaffold(
         topBar = {
             EmbryaTopBar(
-                title = "Halo, ${currentUser?.namaLengkap?.substringAfter("Ibu ") ?: "Siti"} ($pregnancyWeeks Mg)",
-                subtitle = "Usia Kehamilan: $pregnancyWeeks Minggu",
-                onProfileClick = { showProfileDialog = true }
+                title = "Halo, ${currentUser?.namaLengkap?.substringAfter("Ibu ") ?: "Siti"}",
+                subtitle = stamp(System.currentTimeMillis(), "EEEE, d MMMM yyyy"),
+                onProfileClick = { navigate(4) }
             )
         },
         modifier = modifier
@@ -174,6 +185,18 @@ fun BerandaIbuHamilScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (!appContainer.cloud.team.collectAsState().value.sharing) {
+                TextButton(onClick = { navigate(4) }) { Text("Pemantauan Pakar belum aktif · Atur di Profil") }
+            }
+            messages.firstOrNull { !it.sudahDibaca }?.let { message ->
+                EmbryaCard {
+                    Text("Instruksi Pakar", fontWeight = FontWeight.Bold)
+                    Text(message.isi)
+                    TextButton(onClick = { scope.launch {
+                        appContainer.dao.updateInstruksi(message.copy(sudahDibaca = true))
+                    } }) { Text("Tandai dibaca") }
+                }
+            }
             val unreadReminder = reminders.firstOrNull { !it.sudahDibaca }
             if (unreadReminder != null) {
                 EmbryaCard(
@@ -189,7 +212,7 @@ fun BerandaIbuHamilScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Pesan dari Pakar / Bidan",
+                                text = "Pesan dari Pakar",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = riskColors.yellow
@@ -199,254 +222,112 @@ fun BerandaIbuHamilScreen(
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            TextButton(onClick = { scope.launch {
+                                appContainer.dao.updateReminder(unreadReminder.copy(sudahDibaca = true))
+                            } }) { Text("Tandai dibaca") }
                         }
                     }
                 }
             }
 
-            // Kartu "Status Risiko Terakhir"
+            PregnancyOverview(pregnancyWeeks, trimester, hplDateStr)
             EmbryaCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Status Risiko Terakhir",
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Pemantauan harian",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (latestCheck != null) RiskBadge(level = riskLevel)
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                val (bannerBg, bannerFg, statusText) = if (latestCheck == null) {
-                    Triple(
-                        riskColors.greenContainer,
-                        riskColors.green,
-                        "Belum ada pemeriksaan hari ini. Silakan ketuk tombol di bawah untuk cek keluhan."
-                    )
+                Text("Pemeriksaan terakhir", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Spacer(Modifier.height(12.dp))
+                val check = latestCheck
+                if (check == null) {
+                    Text("Belum ada pemeriksaan. Mulai cek harian untuk mencatat kondisi Ibu.")
                 } else {
-                    when (riskLevel) {
-                        RiskLevel.GREEN -> Triple(
-                            riskColors.greenContainer,
-                            riskColors.green,
-                            "HASIL TERAKHIR: AMAN — ${latestCheck?.catatan ?: "Tidak ada tanda bahaya tercatat"}."
-                        )
-                        RiskLevel.YELLOW -> Triple(
-                            riskColors.yellowContainer,
-                            riskColors.yellow,
-                            "HASIL TERAKHIR: WASPADA — ${latestCheck?.catatan ?: "Terdapat keluhan yang perlu diperhatikan"}."
-                        )
-                        RiskLevel.RED -> Triple(
-                            riskColors.redContainer,
-                            riskColors.red,
-                            "HASIL TERAKHIR: DARURAT — ${latestCheck?.catatan ?: "Tanda bahaya terdeteksi"}!"
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        RiskBadge(level = riskLevel)
+                        Text(stamp(check.createdAt), fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    ReviewSummary(check)
+                    check.catatan?.takeIf { it.isNotBlank() }?.let {
+                        Spacer(Modifier.height(10.dp))
+                        Text(it, fontSize = 15.sp, lineHeight = 22.sp)
                     }
                 }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(bannerBg)
-                        .padding(14.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Status Ikon Hari Ini",
-                            tint = bannerFg,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = statusText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = bannerFg,
-                            lineHeight = 18.sp
-                        )
-                    }
-                }
-
+                Spacer(Modifier.height(16.dp))
+                PrimaryButton(text = "Mulai cek harian", onClick = onNavigateToCekKeluhan)
             }
-            QuickMenu(pregnancyWeeks, openTool)
-            PrimaryButton(text = "+  Saya Ada Keluhan", onClick = onNavigateToCekKeluhan)
-
-            // Kartu "Pengingat Suplemen"
-            EmbryaCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Medication,
-                            contentDescription = "Pengingat Suplemen",
-                            tint = TealPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Text(
-                            text = "Pengingat Suplemen",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    Surface(
-                        color = if (supplementTaken) riskColors.greenContainer else riskColors.yellowContainer,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = if (supplementTaken) "Sudah dicatat" else "Belum Diminum",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (supplementTaken) riskColors.green else riskColors.yellow,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = "Jadwal Tablet Tambah Darah (TTD) — Hari ini",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 18.sp
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                if (supplementTaken) {
-                    SecondaryButton(
-                        text = "✓ Sudah dicatat",
-                        onClick = { viewModel.markSupplementToday(false) },
-                        borderColor = riskColors.green,
-                        contentColor = riskColors.green
-                    )
-                } else {
-                    SecondaryButton(
-                        text = "Tandai Sudah Diminum",
-                        onClick = { viewModel.markSupplementToday(true) }
-                    )
+            Surface(onClick = { openTool("Darurat") }, color = riskColors.redContainer,
+                shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.LocalHospital, null, tint = riskColors.red)
+                    Text("Bantuan darurat", Modifier.weight(1f).padding(start = 12.dp),
+                        color = riskColors.onRedContainer, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Default.ChevronRight, null, tint = riskColors.red)
                 }
             }
-
-            // Kartu "Rekap Mingguan"
-            val isSent = weeklyRecap?.status == "TERKIRIM"
-            EmbryaCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Rekap Mingguan",
-                            tint = TealPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "Rekap Mingguan",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+            val journal by remember(userId) { appContainer.dao.journal(userId) }.collectAsState(emptyList())
+            val today = stamp(System.currentTimeMillis())
+            val count = journal.count { it.kind == "activity" && stamp(it.timestamp) == today }
+            Surface(onClick = { openTool("Aktivitas hari ini") },
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.DirectionsWalk, null)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text("Aktivitas hari ini", fontWeight = FontWeight.Bold)
+                        Text(if (count == 0) "Catat aktivitas dan lihat riwayat" else "$count aktivitas tercatat · Lihat riwayat",
+                            fontSize = 13.sp)
                     }
-
-                    Surface(
-                        color = if (isSent) riskColors.greenContainer else riskColors.yellowContainer,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = if (isSent) "Terkirim" else "Belum Melapor",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSent) riskColors.green else riskColors.yellow,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = if (isSent) "Rekap minggu ke-$pregnancyWeeks telah terkirim." else "Rekap minggu ke-$pregnancyWeeks belum dikirim",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                val recapDateStr = weeklyRecap?.dikirimPada?.let { DateFormat.format("dd MMM yyyy", Date(it)).toString() }
-                if (recapDateStr != null) {
-                    Text(
-                        text = "Rekap sebelumnya diterima bidan dan pakar pada $recapDateStr.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 16.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                if (!isSent) {
-                    PrimaryButton(
-                        text = "Kirim Rekap Sekarang",
-                        onClick = { viewModel.sendWeeklyRecap() }
-                    )
-                } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(riskColors.greenContainer)
-                            .padding(vertical = 12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Terkirim",
-                            tint = riskColors.green,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Rekap Minggu Ini Terkirim",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = riskColors.green
-                        )
-                    }
+                    Icon(Icons.Default.ChevronRight, null)
                 }
             }
-
+            EmbryaCard {
+                Text("Pengingat hari ini", fontWeight = FontWeight.Bold)
+                Tick("Sudah minum tablet tambah darah", supplementTaken) {
+                    viewModel.markSupplementToday(!supplementTaken)
+                }
+                if (userId > 0) com.example.embrya.ReminderToggle(userId)
+            }
+            EmbryaCard(modifier = Modifier.clickable { navigate(2) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Event, null, tint = MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text("Kontrol berikutnya", fontWeight = FontWeight.Bold)
+                        Text(schedule?.takeIf { it.isNotBlank() } ?: "Atur jadwal", fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Default.ChevronRight, null)
+                }
+            }
+            if (weeklyRecap?.status == "TERKIRIM") Text("✓ Rekap minggu ini terkirim")
+            else Action("Kirim rekap mingguan", Color.White) { viewModel.sendWeeklyRecap() }
             Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+
+}
+
+@Composable
+private fun PregnancyOverview(week: Int, trimester: Int, due: String) {
+    Row(Modifier.fillMaxWidth()
+        .background(Brush.linearGradient(listOf(Color(0xFF114D47), Color(0xFF21786A))),
+            RoundedCornerShape(24.dp)).padding(20.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("TRIMESTER $trimester", color = Color(0xFFBDEBDD), fontSize = 12.sp,
+                letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+            Text("Minggu ke-$week", color = Color.White, fontSize = 24.sp,
+                lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text("Perkiraan lahir", color = Color(0xFFD1EEE6), fontSize = 13.sp)
+            Text(due, color = Color.White, fontWeight = FontWeight.SemiBold)
+        }
+        Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(78.dp)) {
+                val ring = Stroke(6.dp.toPx(), cap = StrokeCap.Round)
+                drawCircle(Color.White.copy(alpha = 0.18f), style = ring)
+                drawArc(Color(0xFFFFD2B5), -90f, 360f * (week / 40f).coerceIn(0f, 1f),
+                    false, style = ring)
+            }
+            Icon(Icons.Default.Favorite, null, Modifier.size(34.dp), tint = Color(0xFFFFD2B5))
         }
     }
 }

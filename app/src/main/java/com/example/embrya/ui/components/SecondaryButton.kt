@@ -33,7 +33,7 @@ fun SecondaryButton(
             .heightIn(min = 48.dp, max = 56.dp)
             .defaultMinSize(minHeight = 44.dp),
         enabled = enabled,
-        shape = CircleShape,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         border = BorderStroke(1.5.dp, if (enabled) borderColor else borderColor.copy(alpha = 0.4f))
     ) {
         Text(

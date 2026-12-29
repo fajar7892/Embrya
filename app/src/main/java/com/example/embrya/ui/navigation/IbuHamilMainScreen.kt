@@ -1,4 +1,6 @@
 package com.example.embrya.ui.navigation
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.material.icons.filled.Person
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -40,7 +42,7 @@ fun IbuHamilMainScreen(
     modifier: Modifier = Modifier
 ) {
     var selectedTabItem by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
-    var currentRiskAnalysis by remember { mutableStateOf<RiskLevel?>(null) }
+    var currentRiskAnalysis by remember { mutableStateOf<com.example.embrya.data.local.DailyCheckEntity?>(null) }
     var currentUser by remember { mutableStateOf<UserEntity?>(null) }
 
     LaunchedEffect(Unit) {
@@ -57,7 +59,7 @@ fun IbuHamilMainScreen(
     }
     androidx.activity.compose.BackHandler(page.isEmpty() && (selectedTabItem != 0 || currentRiskAnalysis != null)) {
         if (currentRiskAnalysis != null) currentRiskAnalysis = null
-        else selectedTabItem = if (selectedTabItem == 3) 1 else 0
+        else selectedTabItem = 0
     }
     if (page.isNotEmpty()) {
         com.example.embrya.ui.screens.MotherTools(mother, appContainer, page, week,
@@ -92,15 +94,15 @@ fun IbuHamilMainScreen(
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = TealPrimary,
                         selectedTextColor = TealPrimary,
-                        indicatorColor = Color(0xFFF2B9C6),
-                        unselectedIconColor = Color.Gray,
-                        unselectedTextColor = Color.Gray
+                        indicatorColor = com.example.embrya.ui.theme.TealPrimaryContainer,
+                        unselectedIconColor = Color(0xFF556B64),
+                        unselectedTextColor = Color(0xFF556B64)
                     )
                 )
                 NavigationBarItem(
                     selected = selectedTabItem == 1 || selectedTabItem == 3 || currentRiskAnalysis != null,
                     onClick = {
-                        selectedTabItem = 1
+                        selectedTabItem = 3
                         currentRiskAnalysis = null
                     },
                     icon = {
@@ -119,9 +121,9 @@ fun IbuHamilMainScreen(
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = TealPrimary,
                         selectedTextColor = TealPrimary,
-                        indicatorColor = Color(0xFFF2B9C6),
-                        unselectedIconColor = Color.Gray,
-                        unselectedTextColor = Color.Gray
+                        indicatorColor = com.example.embrya.ui.theme.TealPrimaryContainer,
+                        unselectedIconColor = Color(0xFF556B64),
+                        unselectedTextColor = Color(0xFF556B64)
                     )
                 )
                 NavigationBarItem(
@@ -133,12 +135,12 @@ fun IbuHamilMainScreen(
                     icon = {
                         Icon(
                             imageVector = Icons.Default.Event,
-                            contentDescription = "Kontrol Rutin"
+                            contentDescription = "Kontrol"
                         )
                     },
                     label = {
                         Text(
-                            text = "Kontrol Rutin",
+                            text = "Kontrol",
                             fontSize = 12.sp,
                             fontWeight = if (selectedTabItem == 2 && currentRiskAnalysis == null) FontWeight.Bold else FontWeight.Normal
                         )
@@ -146,31 +148,45 @@ fun IbuHamilMainScreen(
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = TealPrimary,
                         selectedTextColor = TealPrimary,
-                        indicatorColor = Color(0xFFF2B9C6),
-                        unselectedIconColor = Color.Gray,
-                        unselectedTextColor = Color.Gray
+                        indicatorColor = com.example.embrya.ui.theme.TealPrimaryContainer,
+                        unselectedIconColor = Color(0xFF556B64),
+                        unselectedTextColor = Color(0xFF556B64)
                     )
+                )
+                NavigationBarItem(
+                    selected = selectedTabItem == 4 && currentRiskAnalysis == null,
+                    onClick = { selectedTabItem = 4; currentRiskAnalysis = null },
+                    icon = { Icon(Icons.Default.Person, contentDescription = null) },
+                    label = { Text("Profil", fontSize = 12.sp) },
+                    colors = NavigationBarItemDefaults.colors(selectedIconColor = TealPrimary,
+                        selectedTextColor = TealPrimary, indicatorColor = com.example.embrya.ui.theme.TealPrimaryContainer)
                 )
             }
         },
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
-        val screenModifier = Modifier.padding(innerPadding)
+        val screenModifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
 
         if (currentRiskAnalysis != null) {
             HasilAnalisisScreen(
-                riskLevel = currentRiskAnalysis!!,
+                riskLevel = RiskLevel.valueOf(currentRiskAnalysis!!.risiko),
+                check = currentRiskAnalysis,
                 emergency = { page = "Darurat" },
+                optional = { currentRiskAnalysis = null; selectedTabItem = 1 },
                 onSaveSuccess = {
                     currentRiskAnalysis = null
-                    selectedTabItem = 2
+                    selectedTabItem = 0
                 },
                 onBackClick = { currentRiskAnalysis = null },
                 modifier = screenModifier
             )
         } else {
             when (selectedTabItem) {
-                0 -> BerandaIbuHamilScreen(
+                0, 4 -> BerandaIbuHamilScreen(
+                    profile = selectedTabItem == 4,
+                    week = week,
+                    updateWeek = { week = it },
+                    navigate = { selectedTabItem = it },
                     currentUser = currentUser,
                     appContainer = appContainer,
                     onNavigateToCekKeluhan = { selectedTabItem = 3 },
@@ -178,13 +194,14 @@ fun IbuHamilMainScreen(
                     onLogout = onLogout,
                     modifier = screenModifier
                 )
-                1 -> com.example.embrya.ui.screens.MotherTools(mother, appContainer, "Cek Harian", week,
+                1 -> com.example.embrya.ui.screens.MotherTools(mother, appContainer, "Catatan tambahan", week,
                     { week = it }, { page = it }, { selectedTabItem = it }, screenModifier)
                 3 -> CekKeluhanScreen(
                     initialWeek = week,
+                    optional = { selectedTabItem = 1 },
                     currentUser = currentUser,
                     appContainer = appContainer,
-                    onAnalyzeResult = { evaluatedRisk, _ ->
+                    onAnalyzeResult = { evaluatedRisk ->
                         currentRiskAnalysis = evaluatedRisk
                     },
                     onBackClick = { selectedTabItem = 0 },
@@ -193,7 +210,8 @@ fun IbuHamilMainScreen(
                 2 -> KontrolRutinScreen(
                     currentUser = currentUser,
                     appContainer = appContainer,
-                    onProfileClick = { page = "RS Rujukan" },
+                    onProfileClick = { selectedTabItem = 4 },
+                    schedule = { page = "Jadwal ANC" },
                     modifier = screenModifier
                 )
             }

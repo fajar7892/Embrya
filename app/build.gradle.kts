@@ -1,8 +1,13 @@
+import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+}
+
+val localConfig = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { stream -> this.load(stream) }
 }
 
 android {
@@ -19,7 +24,11 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "EXPERT_INVITATION_CODE", "\"EMBRYA-PAKAR\"")
+        for (key in listOf("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY")) {
+            val value = (System.getenv(key) ?: localConfig.getProperty(key, "")).trim()
+            require(value.matches(Regex("[A-Za-z0-9._:/-]*")))
+            buildConfigField("String", key, "\"" + value + "\"")
+        }
     }
 
     buildTypes {

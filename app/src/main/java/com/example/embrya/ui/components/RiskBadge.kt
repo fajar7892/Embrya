@@ -49,8 +49,8 @@ fun RiskBadge(
             containerColor = riskColors.greenContainer,
             contentColor = riskColors.green,
             icon = Icons.Default.CheckCircle,
-            defaultText = "AMAN",
-            contentDescription = "Ikon Status Aman"
+            defaultText = "Risiko rendah",
+            contentDescription = "Ikon risiko rendah"
         )
         RiskLevel.YELLOW -> RiskConfig(
             containerColor = riskColors.yellowContainer,

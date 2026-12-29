@@ -59,13 +59,6 @@ fun PatientRowCard(
                         color = NavyPrimary
                     )
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = patient.summary,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "Laporan: ${patient.lastReportDate}",
                     fontSize = 11.sp,
@@ -73,8 +66,12 @@ fun PatientRowCard(
                 )
             }
 
-            RiskBadge(level = patient.riskLevel)
+            if (patient.lastReportDate == "Belum ada") Text("Belum diperiksa") else RiskBadge(level = patient.riskLevel)
         }
+
+        Spacer(Modifier.height(8.dp))
+        Text("Cek keluhan terakhir · ${patient.summary}", fontSize = 14.sp,
+            maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 
         if (patient.hasNotReportedWeekly) {
             Spacer(modifier = Modifier.height(10.dp))

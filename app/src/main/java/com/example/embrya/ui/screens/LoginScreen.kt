@@ -1,4 +1,6 @@
 package com.example.embrya.ui.screens
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.ui.graphics.Brush
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -64,14 +66,13 @@ import com.example.embrya.ui.viewmodel.AuthViewModel
 fun LoginScreen(
     authViewModel: AuthViewModel,
     onLoginSuccess: (String) -> Unit,
-    onNavigateToRegister: () -> Unit,
+    onNavigateToRegister: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var email by remember { mutableStateOf("siti.aminah@email.com") }
-    var password by remember { mutableStateOf("password123") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var isPasswordVisible by remember { mutableStateOf(false) }
     var selectedRole by remember { mutableStateOf("IBU_HAMIL") }
-    var showDemoDialog by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val authState by authViewModel.uiState.collectAsState()
@@ -79,7 +80,7 @@ fun LoginScreen(
     when (authState) {
         is AuthUiState.Success -> {
             val role = (authState as AuthUiState.Success).role
-            onLoginSuccess(role)
+            androidx.compose.runtime.LaunchedEffect(authState) { onLoginSuccess(role) }
         }
         is AuthUiState.Error -> {
             errorMessage = (authState as AuthUiState.Error).message
@@ -89,32 +90,6 @@ fun LoginScreen(
 
     val scrollState = rememberScrollState()
 
-    if (showDemoDialog) {
-        InfoDialog(
-            title = "Akun Demo Embrya",
-            onDismiss = { showDemoDialog = false },
-            dismissText = "Mengerti",
-            content = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Aplikasi ini berjalan dengan database lokal (Room) dan data seed demo.",
-                        fontSize = 13.sp
-                    )
-                    Text(
-                        text = "• Ibu Hamil Demo:\n  Email: siti.aminah@email.com\n  Sandi: password123",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = "• Pakar / Nakes Demo:\n  Email: dr.andini@email.com\n  Sandi: password123",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-        )
-    }
-
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -122,54 +97,31 @@ fun LoginScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(Brush.verticalGradient(
+                    0f to Color(0xFFFCF5F7),
+                    0.31f to Color(0xFFFCF5F7),
+                    0.82f to MaterialTheme.colorScheme.background,
+                    1f to MaterialTheme.colorScheme.background))
+                .systemBarsPadding()
                 .verticalScroll(scrollState)
-                .padding(horizontal = 20.dp, vertical = 24.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             androidx.compose.foundation.Image(
                 painter = androidx.compose.ui.res.painterResource(com.example.embrya.R.drawable.embrya_logo),
                 contentDescription = "Embrya",
-                modifier = Modifier.size(width = 193.dp, height = 156.dp)
+                modifier = Modifier.size(width = 144.dp, height = 112.dp)
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "Sistem Pendukung Keputusan Klinis Pemantauan Kesehatan Ibu Hamil",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                lineHeight = 18.sp,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            TextButton(
-                onClick = { showDemoDialog = true },
-                modifier = Modifier.height(36.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Info,
-                    contentDescription = "Info Akun Demo",
-                    modifier = Modifier.size(16.dp),
-                    tint = TealPrimary
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "Info Akun Demo Embrya",
-                    fontSize = 12.sp,
-                    color = TealPrimary,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
+            Text("Embrya · Masuk dengan akun Anda",
+                fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                color = Color(0xFF244A41))
+            Spacer(Modifier.height(20.dp))
 
             EmbryaCard {
                 Text(
-                    text = "Masuk ke Akun Anda",
-                    fontSize = 18.sp,
+                    text = "Selamat datang",
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -179,10 +131,10 @@ fun LoginScreen(
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
-                    label = { Text("Email / No. HP") },
+                    label = { Text("Email") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
                 )
 
@@ -194,7 +146,7 @@ fun LoginScreen(
                     label = { Text("Kata Sandi") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
@@ -208,44 +160,18 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Pilih Peran Akun",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = RoundedCornerShape(4.dp)
-                    ) {
-                        Text(
-                            text = "Wajib dipilih",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
+                Text("Masuk sebagai", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 val isIbuHamilSelected = selectedRole == "IBU_HAMIL"
                 RoleRadioCard(
-                    title = "Masuk sebagai Ibu Hamil / Keluarga Pendamping",
-                    subtitle = "Pemantauan harian, pengingat suplemen, dan laporan kesehatan.",
+                    title = "Ibu hamil",
+                    subtitle = "Untuk ibu dan pendamping",
                     isSelected = isIbuHamilSelected,
                     accentColor = TealPrimary,
                     onClick = {
                         selectedRole = "IBU_HAMIL"
-                        if (email == "dr.andini@email.com") {
-                            email = "siti.aminah@email.com"
-                        }
                     }
                 )
 
@@ -253,15 +179,12 @@ fun LoginScreen(
 
                 val isPakarSelected = selectedRole == "PAKAR"
                 RoleRadioCard(
-                    title = "Masuk sebagai Pakar / Tenaga Kesehatan (Sp.OG / Bidan)",
-                    subtitle = "Pengelolaan basis pengetahuan SPKK dan pemantauan rekap pasien.",
+                    title = "Pakar",
+                    subtitle = "Tinjau catatan dan keluhan pasien",
                     isSelected = isPakarSelected,
                     accentColor = NavyPrimary,
                     onClick = {
                         selectedRole = "PAKAR"
-                        if (email == "siti.aminah@email.com") {
-                            email = "dr.andini@email.com"
-                        }
                     }
                 )
 
@@ -278,7 +201,8 @@ fun LoginScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 PrimaryButton(
-                    text = "Masuk →",
+                    text = if (authState is AuthUiState.Loading) "Mohon tunggu…" else "Masuk",
+                    enabled = authState !is AuthUiState.Loading,
                     onClick = {
                         errorMessage = null
                         authViewModel.login(email, password)
@@ -289,19 +213,9 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            TextButton(onClick = onNavigateToRegister) {
+            TextButton(onClick = { onNavigateToRegister(selectedRole) }) {
                 Text("Belum punya akun? Daftar", color = TealPrimary, fontWeight = FontWeight.Bold)
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "Aplikasi Embrya • Terhubung dengan Puskesmas & Sp.OG",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.outline,
-                textAlign = TextAlign.Center
-            )
-
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
@@ -318,9 +232,9 @@ private fun RoleRadioCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) accentColor.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
         ),
@@ -330,12 +244,12 @@ private fun RoleRadioCard(
         )
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.Top
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             RadioButton(
                 selected = isSelected,
-                onClick = onClick,
+                onClick = null,
                 colors = RadioButtonDefaults.colors(
                     selectedColor = accentColor,
                     unselectedColor = MaterialTheme.colorScheme.outline

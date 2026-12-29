@@ -63,10 +63,9 @@ class PakarViewModel(
                     }
 
                     val summary = when {
-                        latest?.sistolik != null && latest.diastolik != null ->
-                            "TD ${latest.sistolik}/${latest.diastolik} mmHg${if (latest.gejala.isNotEmpty()) " (${latest.gejala.joinToString(", ")})" else ""}"
-                        latest?.catatan?.isNotBlank() == true -> latest.catatan
-                        else -> "Belum ada catatan pemeriksaan"
+                        latest == null -> "Belum ada pemeriksaan"
+                        latest.gejala.isEmpty() -> "Tidak ada keluhan tercatat"
+                        else -> latest.gejala.joinToString()
                     }
 
                     val record = PatientRecord(
@@ -76,7 +75,7 @@ class PakarViewModel(
                         riskLevel = risk,
                         summary = summary,
                         hasNotReportedWeekly = hasNotReported,
-                        lastReportDate = if (latest != null) "Tersedia" else "Belum ada",
+                        lastReportDate = if (latest != null) com.example.embrya.util.DateUtils.format(latest.tanggal) else "Belum ada",
                         weightKg = latest?.beratBadanKg ?: 0f,
                         bpSystolic = latest?.sistolik ?: 0,
                         bpDiastolic = latest?.diastolik ?: 0,
@@ -98,6 +97,7 @@ class PakarViewModel(
 
     fun sendReminder(pasienId: Long, pesan: String, onDone: () -> Unit) {
         viewModelScope.launch {
+            if (dao.getUserById(pasienId)?.pakarId != pakarId) return@launch
             dao.insertReminder(
                 ReminderEntity(
                     userId = pasienId,
@@ -110,6 +110,7 @@ class PakarViewModel(
 
     fun sendInstruksiMedis(pasienId: Long, isi: String, onDone: () -> Unit) {
         viewModelScope.launch {
+            if (dao.getUserById(pasienId)?.pakarId != pakarId || isi.isBlank()) return@launch
             dao.insertInstruksi(
                 InstruksiMedisEntity(
                     pakarId = pakarId,

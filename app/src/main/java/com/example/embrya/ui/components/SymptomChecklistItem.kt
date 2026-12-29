@@ -34,7 +34,6 @@ fun SymptomChecklistItem(
     isChecked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    isDanger: Boolean = false
 ) {
     Surface(
         modifier = modifier
@@ -44,14 +43,13 @@ fun SymptomChecklistItem(
             .clip(RoundedCornerShape(10.dp))
             .clickable { onCheckedChange(!isChecked) },
         color = if (isChecked) {
-            if (isDanger) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
-            else TealPrimary.copy(alpha = 0.08f)
+            TealPrimary.copy(alpha = 0.08f)
         } else Color.Transparent,
         shape = RoundedCornerShape(10.dp),
         border = if (isChecked) {
             androidx.compose.foundation.BorderStroke(
                 1.dp,
-                if (isDanger) MaterialTheme.colorScheme.error else TealPrimary
+                TealPrimary
             )
         } else null
     ) {
@@ -63,7 +61,7 @@ fun SymptomChecklistItem(
                 checked = isChecked,
                 onCheckedChange = onCheckedChange,
                 colors = CheckboxDefaults.colors(
-                    checkedColor = if (isDanger) MaterialTheme.colorScheme.error else TealPrimary
+                    checkedColor = TealPrimary
                 )
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -73,23 +71,8 @@ fun SymptomChecklistItem(
                         text = title,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isDanger && isChecked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    if (isDanger) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Surface(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = RoundedCornerShape(4.dp)
-                        ) {
-                            Text(
-                                text = "Bahaya",
-                                fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
@@ -118,7 +101,6 @@ fun SymptomChecklistItemPreview() {
                 subtitle = "Sakit kepala berdenyut atau tidak hilang dengan istirahat",
                 isChecked = true,
                 onCheckedChange = {},
-                isDanger = true
             )
         }
     }

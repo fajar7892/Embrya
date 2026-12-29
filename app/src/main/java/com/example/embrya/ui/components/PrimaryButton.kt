@@ -30,10 +30,10 @@ fun PrimaryButton(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp, max = 56.dp)
+            .heightIn(min = 52.dp)
             .defaultMinSize(minHeight = 44.dp),
         enabled = enabled,
-        shape = CircleShape,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,

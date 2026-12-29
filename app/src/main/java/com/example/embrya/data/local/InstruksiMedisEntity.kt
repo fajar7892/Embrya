@@ -8,6 +8,7 @@ import androidx.room.PrimaryKey
     tableName = "instruksi_medis",
     indices = [Index(value = ["pasienId"]), Index(value = ["pakarId"])]
 )
+@kotlinx.serialization.Serializable
 data class InstruksiMedisEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,

@@ -1,4 +1,11 @@
 package com.example.embrya.ui.navigation
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.unit.dp
+import com.example.embrya.ui.screens.Action
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -38,6 +45,10 @@ fun PakarMainScreen(
 ) {
     var selectedTabItem by remember { mutableIntStateOf(0) }
     var selectedPatientDetail by remember { mutableStateOf<UserEntity?>(null) }
+    var rules by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(rules || selectedPatientDetail != null || selectedTabItem != 0) {
+        if (rules) rules = false else { selectedPatientDetail = null; selectedTabItem = 0 }
+    }
     var currentPakar by remember { mutableStateOf<UserEntity?>(null) }
 
     LaunchedEffect(Unit) {
@@ -47,6 +58,19 @@ fun PakarMainScreen(
         }
     }
 
+    if (currentPakar == null) return
+    val team by appContainer.cloud.team.collectAsState()
+    val syncError by appContainer.cloud.status.collectAsState()
+    LaunchedEffect(team.patients, syncError) {
+        if (selectedPatientDetail?.id !in team.patients || syncError.isNotEmpty()) selectedPatientDetail = null
+    }
+    if (syncError.isNotEmpty()) {
+        androidx.compose.foundation.layout.Column(Modifier.padding(24.dp)) {
+            Text("Daftar pasien disembunyikan sampai izin dapat diperiksa kembali.")
+            androidx.compose.material3.TextButton(onClick = onLogout) { Text("Keluar dari akun") }
+        }
+        return
+    }
     Scaffold(
         bottomBar = {
             NavigationBar(
@@ -83,18 +107,18 @@ fun PakarMainScreen(
                 NavigationBarItem(
                     selected = selectedTabItem == 1,
                     onClick = {
-                        selectedTabItem = 1
+                        rules = false; selectedTabItem = 1
                         selectedPatientDetail = null
                     },
                     icon = {
                         Icon(
-                            imageVector = Icons.Default.Psychology,
-                            contentDescription = "Kelola SPKK"
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Pengaturan"
                         )
                     },
                     label = {
                         Text(
-                            text = "Kelola SPKK",
+                            text = "Pengaturan",
                             fontSize = 12.sp,
                             fontWeight = if (selectedTabItem == 1) FontWeight.Bold else FontWeight.Normal
                         )
@@ -111,12 +135,13 @@ fun PakarMainScreen(
         },
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
-        val screenModifier = Modifier.padding(innerPadding)
+        val screenModifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
         when (selectedTabItem) {
             0 -> {
-                if (selectedPatientDetail != null) {
+                if (selectedPatientDetail?.id in team.patients) {
                     DetailRekapPasienScreen(
                         patientUser = selectedPatientDetail!!,
+                        pakarId = currentPakar!!.id,
                         appContainer = appContainer,
                         onBackClick = { selectedPatientDetail = null },
                         modifier = screenModifier
@@ -133,7 +158,15 @@ fun PakarMainScreen(
                     )
                 }
             }
-            1 -> KelolaSpkkScreen(
+            1 -> if (!rules) {
+                Column(screenModifier.padding(20.dp)) {
+                    Text("Pengaturan pakar", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    androidx.compose.foundation.layout.Spacer(Modifier.padding(8.dp))
+                    Action("Kelola aturan SPKK", NavyPrimary) { rules = true }
+                    androidx.compose.material3.TextButton(onClick = onLogout) { Text("Keluar dari akun") }
+                }
+            } else KelolaSpkkScreen(
+                pakarId = currentPakar!!.id,
                 onLogout = onLogout,
                 modifier = screenModifier
             )

@@ -8,6 +8,7 @@ import androidx.room.PrimaryKey
     tableName = "weekly_recaps",
     indices = [Index(value = ["userId", "mingguKe"], unique = true)]
 )
+@kotlinx.serialization.Serializable
 data class WeeklyRecapEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,

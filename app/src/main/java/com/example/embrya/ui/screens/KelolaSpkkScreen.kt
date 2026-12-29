@@ -1,5 +1,7 @@
 package com.example.embrya.ui.screens
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.collectAsState
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,22 +65,35 @@ import com.example.embrya.ui.theme.NavyPrimary
 @Composable
 fun KelolaSpkkScreen(
     modifier: Modifier = Modifier,
+    pakarId: Long = 0L,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
 
-    val rules = remember {
-        mutableStateListOf(
-            SpkkRule("1", "Tanda Bahaya Preeklamsia", "Sakit kepala hebat + Pandangan kabur", RiskLevel.RED),
-            SpkkRule("2", "Hipertensi Kehamilan", "Tekanan Darah ≥ 140/90 mmHg", RiskLevel.RED),
-            SpkkRule("3", "Hyperemesis Gravidarum", "Mual muntah berlebih", RiskLevel.YELLOW),
-            SpkkRule("4", "Edema Gestasional", "Bengkak wajah/jari berulang", RiskLevel.YELLOW)
-        )
-    }
+    val store = remember(pakarId) { com.example.embrya.data.DemoRules(context, pakarId) }
+    val cloud = (context.applicationContext as com.example.embrya.EmbryaApplication).container.cloud
+    val team by cloud.team.collectAsState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var refresh by remember { mutableStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
 
     var ruleToEdit by remember { mutableStateOf<SpkkRule?>(null) }
     var isAddingNewRule by remember { mutableStateOf(false) }
     var ruleToDelete by remember { mutableStateOf<SpkkRule?>(null) }
+
+    val editing = isAddingNewRule || ruleToEdit != null || ruleToDelete != null
+    val version = remember(editing, if (editing) -1L else team.ruleVersion, refresh) { team.ruleVersion }
+    val rules = remember(version, refresh) { mutableStateListOf<SpkkRule>().apply { addAll(store.read()) } }
+    fun publish() {
+        busy = true
+        val args = org.json.JSONObject().put("expected",version).put("items_in",store.encode(rules))
+        scope.launch {
+            val ok = cloud.submit("team_rules",args)
+            busy = false
+            refresh++
+            Toast.makeText(context,if (ok) "Aturan tim disimpan" else "Gagal menyimpan. Periksa koneksi dan versi terbaru.",Toast.LENGTH_LONG).show()
+        }
+    }
 
     // State form
     var formName by remember { mutableStateOf("") }
@@ -110,13 +125,18 @@ fun KelolaSpkkScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp)
                     )
-                    OutlinedTextField(
-                        value = formCondition,
-                        onValueChange = { formCondition = it },
-                        label = { Text("Kondisi / Gejala") },
-                        placeholder = { Text("Misal: Demam tinggi > 38.5 C") },
-                        shape = RoundedCornerShape(10.dp)
-                    )
+                    var choosing by remember { mutableStateOf(false) }
+                    androidx.compose.foundation.layout.Box {
+                        TextButton(onClick = { choosing = true }) {
+                            Text(formCondition.ifBlank { "Pilih gejala ▾" })
+                        }
+                        androidx.compose.material3.DropdownMenu(choosing, { choosing = false }) {
+                            com.example.embrya.model.Gejala.SEMUA.forEach { symptom ->
+                                androidx.compose.material3.DropdownMenuItem(text = { Text(symptom) },
+                                    onClick = { formCondition = symptom; choosing = false })
+                            }
+                        }
+                    }
 
                     Text(
                         text = "Tingkat Risiko:",
@@ -128,7 +148,7 @@ fun KelolaSpkkScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        RiskLevel.values().forEach { level ->
+                        listOf(RiskLevel.YELLOW, RiskLevel.RED).forEach { level ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.clickable { formRiskLevel = level }
@@ -138,7 +158,7 @@ fun KelolaSpkkScreen(
                                     onClick = { formRiskLevel = level }
                                 )
                                 Text(
-                                    text = level.name,
+                                    text = if (level == RiskLevel.RED) "Darurat" else "Waspada",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -148,7 +168,7 @@ fun KelolaSpkkScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                TextButton(enabled = !busy,
                     onClick = {
                         if (formName.isBlank() || formCondition.isBlank()) {
                             Toast.makeText(context, "Nama dan kondisi tidak boleh kosong", Toast.LENGTH_SHORT).show()
@@ -163,7 +183,7 @@ fun KelolaSpkkScreen(
                                     riskLevel = formRiskLevel
                                 )
                             )
-                            Toast.makeText(context, "Aturan baru berhasil ditambahkan", Toast.LENGTH_SHORT).show()
+
                         } else if (ruleToEdit != null) {
                             val index = rules.indexOfFirst { it.id == ruleToEdit!!.id }
                             if (index != -1) {
@@ -173,9 +193,10 @@ fun KelolaSpkkScreen(
                                     condition = formCondition,
                                     riskLevel = formRiskLevel
                                 )
-                                Toast.makeText(context, "Aturan berhasil diperbarui", Toast.LENGTH_SHORT).show()
+
                             }
                         }
+                        publish()
                         isAddingNewRule = false
                         ruleToEdit = null
                     }
@@ -222,10 +243,11 @@ fun KelolaSpkkScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                TextButton(enabled = !busy,
                     onClick = {
                         rules.removeIf { it.id == ruleToDelete?.id }
-                        Toast.makeText(context, "Aturan berhasil dihapus", Toast.LENGTH_SHORT).show()
+                        publish()
+
                         ruleToDelete = null
                     }
                 ) {
@@ -259,7 +281,7 @@ fun KelolaSpkkScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            IntensitySettings()
+            Text("Aturan SPKK", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             // Banner Info Simulasi
             Surface(
                 color = NavyPrimary.copy(alpha = 0.08f),
@@ -285,7 +307,7 @@ fun KelolaSpkkScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Aturan simulasi · Pengelolaan basis pengetahuan SPKK",
+                            text = "Berlaku untuk cek berikutnya. Aturan tambahan hanya dapat menaikkan risiko.",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = NavyPrimary
@@ -307,20 +329,21 @@ fun KelolaSpkkScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("+ Tambah", color = NavyPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Tambah", color = NavyPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                 }
             }
 
             // Header Section
             Text(
-                text = "Daftar Aturan Keputusan SPKK (${rules.size})",
+                text = "Aturan tambahan (${rules.size})",
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
             // Items Aturan
+            if (rules.isEmpty()) Text("Aturan bawaan aktif. Tambahkan gejala untuk simulasi pasien Anda.")
             rules.forEach { rule ->
                 EmbryaCard {
                     Row(
@@ -352,7 +375,7 @@ fun KelolaSpkkScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        IconButton(
+                        TextButton(
                             onClick = {
                                 ruleToEdit = rule
                                 formName = rule.name
@@ -360,16 +383,18 @@ fun KelolaSpkkScreen(
                                 formRiskLevel = rule.riskLevel
                             }
                         ) {
+                            Text("Edit")
                             Icon(
                                 imageVector = Icons.Default.Edit,
-                                contentDescription = "Edit Aturan",
+                                contentDescription = null,
                                 tint = NavyPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        IconButton(
+                        TextButton(
                             onClick = { ruleToDelete = rule }
                         ) {
+                            Text("Hapus", color = MaterialTheme.colorScheme.error)
                             Icon(
                                 imageVector = Icons.Default.Delete,
                                 contentDescription = "Hapus Aturan",
@@ -381,6 +406,7 @@ fun KelolaSpkkScreen(
                 }
             }
 
+            IntensitySettings()
             Spacer(modifier = Modifier.height(30.dp))
         }
     }

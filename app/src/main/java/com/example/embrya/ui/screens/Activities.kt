@@ -80,7 +80,8 @@ internal fun ColumnScope.Activities(uid: Long, dao: EmbryaDao, entries: List<Jou
     val today = stamp(System.currentTimeMillis())
     if (page == list && editing == null) {
         Text(today.uppercase())
-        Text("Aktivitas tercatat", fontSize = 24.sp)
+        Action("+ Catat aktivitas") { open("Catat Aktivitas") }
+        Text("Aktivitas tercatat", fontSize = 20.sp)
         val items = entries.filter { it.kind == "activity" && stamp(it.timestamp) == today }
         if (items.isEmpty()) Text("Belum ada aktivitas hari ini.")
         items.forEach { item ->
@@ -93,8 +94,13 @@ internal fun ColumnScope.Activities(uid: Long, dao: EmbryaDao, entries: List<Jou
                 })
             }
         }
-        Action("+ Catat aktivitas") { open("Catat Aktivitas") }
-        Action("Lihat Riwayat", Color.White) { open("Riwayat") }
+        val previous = entries.filter { it.kind == "activity" && stamp(it.timestamp) != today }
+        if (previous.isNotEmpty()) {
+            Text("Riwayat aktivitas", fontWeight = FontWeight.Bold)
+            previous.sortedByDescending { it.timestamp }.forEach { item ->
+                EmbryaCard { Text(stamp(item.timestamp) + " · " + item.description()) }
+            }
+        }
         return
     }
     val old = editing
@@ -109,7 +115,7 @@ internal fun ColumnScope.Activities(uid: Long, dao: EmbryaDao, entries: List<Jou
     var note by rememberSaveable { mutableStateOf(old?.note.orEmpty()) }
     var menu by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    val fieldColors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color(0xFFF09DB0),
+    val fieldColors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color(0xFF71867E),
         unfocusedContainerColor = MaterialTheme.colorScheme.surface, focusedContainerColor = MaterialTheme.colorScheme.surface)
     Column(if (page == list) Modifier else Modifier.weight(1f).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -162,7 +168,7 @@ internal fun ColumnScope.Activities(uid: Long, dao: EmbryaDao, entries: List<Jou
 internal fun JournalEntry.description() =
     "${stamp(timestamp,"HH:mm")} · $title · ${durations[duration]}\n● $intensity · Kelelahan $value/5\n$note".trim()
 
-internal fun DailyCheckEntity.summary() = listOfNotNull(stamp(createdAt), risiko,
+internal fun DailyCheckEntity.summary() = listOfNotNull(com.example.embrya.util.DateUtils.format(tanggal, "d MMMM yyyy"), risiko,
     gejala.joinToString().ifBlank { null }, beratBadanKg?.let { "$it kg" },
     sistolik?.let { "TD $it/${diastolik ?: "–"}" }, catatan.ifBlank { null }).joinToString(" · ")
 
@@ -192,7 +198,7 @@ internal fun History(entries: List<JournalEntry>, checks: List<DailyCheckEntity>
         }
     }
     val records = entries.filter { it.kind == "activity" && (type == "Semua" || type == it.title) }.groupBy { stamp(it.timestamp) }
-    val results = checks.filter { risk == "Semua" || risk == it.risiko }.groupBy { stamp(it.createdAt) }
+    val results = checks.filter { risk == "Semua" || risk == it.risiko }.groupBy { com.example.embrya.util.DateUtils.format(it.tanggal, "d MMMM yyyy") }
     val controls = entries.filter { it.kind == "control" && type == "Semua" && risk == "Semua" }.groupBy { stamp(it.timestamp) }
     val visible = days.filter {
         val date = stamp(it)
@@ -224,10 +230,12 @@ internal fun History(entries: List<JournalEntry>, checks: List<DailyCheckEntity>
                 controls[date]?.forEach { Text(it.title) }
                 results[date]?.forEach { check ->
                     Text(check.summary())
-                    var details by remember(check.id) { mutableStateOf(false) }
-                    TextButton(onClick = { details = !details }) { Text("Aktivitas 24 jam sebelumnya") }
-                    if (details) Text(entries.filter { it.kind == "activity" && check.createdAt-it.timestamp in 0L..86400000L }
-                        .joinToString("\n") { it.description() }.ifEmpty { "Tidak ada aktivitas" })
+                    if (com.example.embrya.util.DateUtils.todayEpochDay(check.createdAt) == check.tanggal) {
+                        var details by remember(check.id) { mutableStateOf(false) }
+                        TextButton(onClick = { details = !details }) { Text("Aktivitas 24 jam sebelumnya") }
+                        if (details) Text(entries.filter { it.kind == "activity" && check.createdAt-it.timestamp in 0L..86400000L }
+                            .joinToString("\n") { it.description() }.ifEmpty { "Tidak ada aktivitas" })
+                    }
                 }
                 records[date]?.forEach { Text(it.description(), Modifier.padding(vertical = 5.dp)) }
             }

@@ -4,9 +4,9 @@ object PregnancyUtils {
     /**
      * Menghitung usia kehamilan dalam minggu berdasarkan HPHT (Hari Pertama Haid Terakhir) dalam epoch day.
      * @param hpht Tanggal HPHT (epoch day).
-     * @param today Tanggal referensi (epoch day), default hari ini (System.currentTimeMillis() / 86400000L).
+     * @param today Tanggal referensi (epoch day), default hari ini (com.example.embrya.util.DateUtils.todayEpochDay()).
      */
-    fun pregnancyWeeks(hpht: Long, today: Long = System.currentTimeMillis() / 86400000L): Int {
+    fun pregnancyWeeks(hpht: Long, today: Long = com.example.embrya.util.DateUtils.todayEpochDay()): Int {
         val diffDays = today - hpht
         if (diffDays < 0) return 0
         return (diffDays / 7).toInt()

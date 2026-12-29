@@ -6,6 +6,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Entity(tableName = "journal")
+@kotlinx.serialization.Serializable
 data class JournalEntry(
     val userId: Long,
     val kind: String,

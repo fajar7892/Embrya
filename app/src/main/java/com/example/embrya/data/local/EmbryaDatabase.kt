@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
         InstruksiMedisEntity::class,
         JournalEntry::class, ReminderEntity::class
     ],
-    version = 2,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(EmbryaTypeConverters::class)
@@ -38,7 +38,7 @@ abstract class EmbryaDatabase : RoomDatabase() {
                     EmbryaDatabase::class.java,
                     "embrya_database"
                 )
-                    .addMigrations(JOURNAL_MIGRATION)
+                    .addMigrations(JOURNAL_MIGRATION, CHECK_HISTORY_MIGRATION, REVIEW_MIGRATION)
                     .build()
                 INSTANCE = instance
 
@@ -71,7 +71,7 @@ suspend fun seedDatabase(dao: EmbryaDao) {
         }
 
     // Seed 4 Patient Demos
-    val todayEpoch = System.currentTimeMillis() / 86400000L
+    val todayEpoch = com.example.embrya.util.DateUtils.todayEpochDay()
 
     // Patient 1: Siti Aminah (28 Mg, HPHT = today - (28 * 7))
     val hphtSiti = todayEpoch - (28 * 7).toLong()

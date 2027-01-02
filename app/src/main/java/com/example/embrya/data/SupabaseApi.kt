@@ -31,11 +31,20 @@ internal class SupabaseApi : CloudApi {
             if (status !in 200..299) {
                 val error = conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 throw CloudFailure(status, when {
+                    "email_address_invalid" in error -> "Gunakan alamat email aktif yang dapat menerima tautan konfirmasi."
+                    "email_address_not_authorized" in error -> "Layanan email Embrya belum dapat mengirim konfirmasi ke alamat ini. Hubungi pengelola aplikasi."
+                    "over_email_send_rate_limit" in error -> "Batas pengiriman email tercapai. Periksa kotak masuk dan spam sebelum mencoba lagi nanti."
+                    "user_already_exists" in error || "email_exists" in error -> "Email sudah terdaftar. Silakan masuk."
+                    "weak_password" in error -> "Gunakan sandi yang lebih kuat dengan huruf besar, huruf kecil, angka, dan simbol."
+                    "signup_disabled" in error -> "Pendaftaran sedang dinonaktifkan oleh pengelola."
+                    path.endsWith("signup") && "sending confirmation" in error -> "Email konfirmasi gagal dikirim. Hubungi pengelola Embrya."
+                    path.endsWith("signup") && status >= 500 && input.optJSONObject("data")?.optJSONObject("embrya")?.optString("role") == "PAKAR" ->
+                        "Profil Pakar belum tersimpan. Pastikan kode undangan masih berlaku dan belum digunakan."
                     status == 409 -> "Perubahan bersamaan. Catatan lokal dipertahankan."
                     status == 429 -> "Terlalu banyak permintaan. Coba lagi nanti."
                     status == 404 -> "Layanan data Embrya belum tersedia."
                     "email_not_confirmed" in error -> "Konfirmasi email Anda sebelum masuk."
-                    path.endsWith("signup") -> "Pendaftaran gagal. Periksa email, sandi, dan undangan pakar."
+                    path.endsWith("signup") -> "Pendaftaran gagal. Hubungi pengelola Embrya jika masalah berlanjut (kode $status)."
                     path.startsWith("auth/") -> "Email atau kata sandi salah, atau sesi berakhir."
                     else -> "Data belum tersinkron. Coba lagi nanti."
                 })

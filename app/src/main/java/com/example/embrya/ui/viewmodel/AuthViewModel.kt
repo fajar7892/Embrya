@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 sealed interface AuthUiState {
     object Idle : AuthUiState
     object Loading : AuthUiState
+    data class Confirmation(val email: String) : AuthUiState
     data class Success(val userId: Long, val role: String) : AuthUiState
     data class Error(val message: String) : AuthUiState
 }
@@ -28,6 +29,10 @@ class AuthViewModel(
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.Idle)
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+
+    fun dismissConfirmation() {
+        if (_uiState.value is AuthUiState.Confirmation) _uiState.value = AuthUiState.Idle
+    }
 
     fun login(email: String, password: String) {
         if (_uiState.value is AuthUiState.Loading) return
@@ -62,8 +67,8 @@ class AuthViewModel(
             _uiState.value = AuthUiState.Error("Konfirmasi kata sandi tidak cocok")
             return
         }
-        if (role == "PAKAR" && invitationCode.isBlank()) {
-            _uiState.value = AuthUiState.Error("Kode undangan pakar tidak valid")
+        if (role == "PAKAR" && !Regex("(?i)[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}").matches(invitationCode.trim())) {
+            _uiState.value = AuthUiState.Error("Salin kode undangan Pakar lengkap beserta tanda hubungnya.")
             return
         }
 
@@ -85,7 +90,9 @@ class AuthViewModel(
                     _uiState.value = AuthUiState.Success(id, role)
                 },
                 onFailure = { err ->
-                    _uiState.value = AuthUiState.Error(err.message ?: "Registrasi gagal")
+                    _uiState.value = if (err is com.example.embrya.data.CloudFailure && err.status == 202)
+                        AuthUiState.Confirmation(email.trim())
+                    else AuthUiState.Error(err.message ?: "Registrasi gagal")
                 }
             )
         }

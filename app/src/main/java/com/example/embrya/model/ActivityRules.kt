@@ -4,6 +4,21 @@ val activityPoints = linkedMapOf("Jalan kaki" to 1, "Kerja rumah" to 2, "Kerja" 
     "Olahraga ringan" to 1, "Angkat berat" to 3, "Perjalanan jauh" to 2, "Istirahat" to 0)
 val durations = listOf("≤15 mnt", "16–30 mnt", "31–60 mnt", ">60 mnt")
 
+// Current entries use choice indices. Older imports also contain minutes.
+fun durationChoice(raw: Int): Int = when {
+    raw < 0 -> -1
+    raw in durations.indices -> raw
+    raw <= 15 -> 0
+    raw <= 30 -> 1
+    raw <= 60 -> 2
+    else -> 3
+}
+
+fun durationLabel(raw: Int): String = durations.getOrNull(raw)
+    ?: if (raw > 0) "$raw menit" else "Durasi tidak tersedia"
+
+fun fatigueLabel(value: Int) = if (value in 1..5) "$value/5" else "Belum diisi"
+
 fun activityLevel(type: String, points: Int, duration: Int, fatigue: Int, medium: Int = 3, heavy: Int = 5): String {
     require(duration in durations.indices && fatigue in 1..5 && points in 0..3 && medium in 1 until heavy && heavy <= 7)
     val score = points + minOf(duration, 2) + when (fatigue) {

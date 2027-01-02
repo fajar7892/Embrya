@@ -110,8 +110,8 @@ internal fun ColumnScope.Activities(uid: Long, dao: EmbryaDao, entries: List<Jou
     }
     var type by rememberSaveable { mutableStateOf(old?.title ?: page.takeIf { it in activityPoints }.orEmpty()) }
     var time by rememberSaveable { mutableStateOf(old?.let { stamp(it.timestamp,"HH:mm") }.orEmpty()) }
-    var duration by rememberSaveable { mutableIntStateOf(old?.duration ?: 0) }
-    var fatigue by rememberSaveable { mutableIntStateOf(old?.value ?: 0) }
+    var duration by rememberSaveable { mutableIntStateOf(durationChoice(old?.duration ?: 0)) }
+    var fatigue by rememberSaveable { mutableIntStateOf(old?.value?.takeIf { it in 1..5 } ?: 0) }
     var note by rememberSaveable { mutableStateOf(old?.note.orEmpty()) }
     var menu by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -141,7 +141,8 @@ internal fun ColumnScope.Activities(uid: Long, dao: EmbryaDao, entries: List<Jou
         Text(if (fatigue == 0) "Belum dipilih" else "Kelelahan $fatigue/5")
         OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), colors = fieldColors, shape = RoundedCornerShape(8.dp), label = { Text("Catatan (opsional)") })
     }
-    Action("Simpan aktivitas", enabled = !busy && type.isNotBlank() && validTime(time) && fatigue > 0) {
+    Action("Simpan aktivitas", enabled = !busy && type in activityPoints && validTime(time) &&
+        fatigue in 1..5 && duration in durations.indices) {
         val prefs = ctx.getSharedPreferences("intensity",0)
         val level = activityLevel(type,prefs.getInt(type,activityPoints.getValue(type)),duration,fatigue,
             prefs.getInt("medium",3),prefs.getInt("heavy",5))
@@ -157,7 +158,8 @@ internal fun ColumnScope.Activities(uid: Long, dao: EmbryaDao, entries: List<Jou
             busy = true
             scope.launch {
                 dao.saveEntry(JournalEntry(uid,"activity",type,note,timestamp=timestamp,value=fatigue,
-                    duration=duration,intensity=level,id=old?.id ?: 0L))
+                    duration=old?.duration?.takeIf { durationChoice(it) == duration } ?: duration,
+                    intensity=level,id=old?.id ?: 0L))
                 editing = null
                 open(list)
             }
@@ -166,7 +168,7 @@ internal fun ColumnScope.Activities(uid: Long, dao: EmbryaDao, entries: List<Jou
 }
 
 internal fun JournalEntry.description() =
-    "${stamp(timestamp,"HH:mm")} · $title · ${durations[duration]}\n● $intensity · Kelelahan $value/5\n$note".trim()
+    "${stamp(timestamp,"HH:mm")} · $title · ${durationLabel(duration)}\n● $intensity · Kelelahan: ${fatigueLabel(value)}\n$note".trim()
 
 internal fun DailyCheckEntity.summary() = listOfNotNull(com.example.embrya.util.DateUtils.format(tanggal, "d MMMM yyyy"), risiko,
     gejala.joinToString().ifBlank { null }, beratBadanKg?.let { "$it kg" },

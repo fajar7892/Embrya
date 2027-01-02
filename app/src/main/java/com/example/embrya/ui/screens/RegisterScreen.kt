@@ -80,15 +80,25 @@ fun RegisterScreen(
     var invitationCode by remember { mutableStateOf("") }
     var noWhatsApp by remember { mutableStateOf("") }
 
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    val errorMessage = (authState as? AuthUiState.Error)?.message
 
     when (authState) {
         is AuthUiState.Success -> {
             val roleStr = (authState as AuthUiState.Success).role
             androidx.compose.runtime.LaunchedEffect(authState) { onRegisterSuccess(roleStr) }
         }
-        is AuthUiState.Error -> {
-            errorMessage = (authState as AuthUiState.Error).message
+        is AuthUiState.Confirmation -> {
+            val address = (authState as AuthUiState.Confirmation).email
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { authViewModel.dismissConfirmation() },
+                title = { Text("Periksa email Anda") },
+                text = { Text("Buka tautan konfirmasi di $address, lalu masuk di Embrya. Periksa juga folder spam. Jika akun sudah aktif, langsung masuk.") },
+                confirmButton = { TextButton(onClick = {
+                    authViewModel.dismissConfirmation()
+                    onBackToLogin()
+                }) { Text("Ke halaman masuk") } },
+                dismissButton = { TextButton(onClick = { authViewModel.dismissConfirmation() }) { Text("Periksa alamat") } }
+            )
         }
         else -> {}
     }
@@ -254,7 +264,7 @@ fun RegisterScreen(
                 if (errorMessage != null) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = errorMessage!!,
+                        text = errorMessage,
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
@@ -267,7 +277,6 @@ fun RegisterScreen(
                     text = if (authState is AuthUiState.Loading) "Mohon tunggu…" else "Daftar Akun",
                     enabled = authState !is AuthUiState.Loading,
                     onClick = {
-                        errorMessage = null
                         authViewModel.register(
                             role = role,
                             namaLengkap = namaLengkap,
